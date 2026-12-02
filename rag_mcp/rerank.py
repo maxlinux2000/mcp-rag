@@ -19,6 +19,7 @@ class Reranker:
         self.url = cfg.rerank_url
         self.model = cfg.rerank_model
         self.enabled = bool(self.url)
+        self.timeout = cfg.rerank_timeout
 
     def scores(self, query: str, docs: list[str]) -> list[float]:
         """Una puntuación por documento, en el mismo orden de entrada."""
@@ -27,12 +28,13 @@ class Reranker:
                 self.url,
                 json={"model": self.model, "query": query, "top_n": len(docs),
                       "documents": [d[:2500] for d in docs]},
-                timeout=120,
+                timeout=self.timeout,
             )
             r.raise_for_status()
             data = r.json()
         except (httpx.HTTPError, ValueError) as exc:
-            raise RerankUnavailable(f"reranker no disponible: {exc}") from exc
+            raise RerankUnavailable(
+                f"reranker no disponible ({type(exc).__name__}, límite {self.timeout:.0f}s): {exc}") from exc
         items = data.get("results") or data.get("data") or []
         out = [float("-inf")] * len(docs)
         for it in items:

@@ -20,7 +20,7 @@ class Config:
     db_path: Path
     host: str
     port: int
-    ollama_url: str
+    embed_url: str            # endpoint de embeddings (OpenAI-compatible /v1/embeddings, u Ollama /api/embed)
     embed_model: str          # "" o "none" => solo búsqueda por palabras clave (BM25)
     embed_doc_prefix: str     # p. ej. "passage: " para multilingual-e5
     embed_query_prefix: str   # p. ej. "query: " para multilingual-e5
@@ -30,12 +30,22 @@ class Config:
     or_weight: float          # peso de la rama «alguno de los términos» en la fusión RRF
     rerank_url: str           # endpoint /rerank (estilo Jina/Cohere/llama.cpp); vacío = sin reranker
     rerank_model: str
-    summary_model: str        # modelo LLM de Ollama para resumen/temas ("" = extractivo)
+    rerank_pool: int          # candidatos que se envían al reranker
+    rerank_note: str          # motivo por el que el reranker está desactivado (lo escribe install.sh)
+    rerank_min: float         # relevancia (0-1, sigmoide) mínima del mejor resultado para dar confianza
+    extra_instructions: str   # texto de dominio que se añade a las instrucciones del servidor MCP
+    summary_url: str          # endpoint /v1/chat/completions (OpenAI-compatible) para resumen/temas; vacío = extractivo
+    summary_model: str        # nombre del modelo para resumen/temas (opcional) ("" = extractivo)
     chunk_chars: int
     chunk_max_chars: int
     ocr: bool
     ocr_langs: str
     ocr_timeout: int
+    embed_timeout: float      # s: embeddings al INDEXAR (lotes de 16 fragmentos)
+    query_timeout: float      # s: embedding de la consulta al BUSCAR (si vence: solo palabras clave + aviso)
+    rerank_timeout: float     # s: reranker al BUSCAR (si vence: sin reranking + aviso)
+    summary_timeout: float    # s: resumen con LLM al indexar
+    copy_timeout: float       # s: espera máxima a que un PDF termine de copiarse
     stable_seconds: float
     rescan_seconds: int
     allowed_origins: tuple[str, ...]  # orígenes extra permitidos (CORS); "*" = todos
@@ -43,6 +53,26 @@ class Config:
     @property
     def embeddings_enabled(self) -> bool:
         return self.embed_model.strip().lower() not in ("", "none", "off", "false")
+
+
+def _embed_url() -> str:
+    """RAG_EMBED_URL, o (compatibilidad) RAG_OLLAMA_URL + /api/embed; por defecto llama-server local."""
+    url = os.environ.get("RAG_EMBED_URL", "").strip()
+    if url:
+        return url
+    ollama = os.environ.get("RAG_OLLAMA_URL", "").strip().rstrip("/")
+    return f"{ollama}/api/embed" if ollama else "http://127.0.0.1:10008/v1/embeddings"
+
+
+def _extra_instructions() -> str:
+    """RAG_EXTRA_INSTRUCTIONS (texto) o RAG_EXTRA_INSTRUCTIONS_FILE (ruta a un fichero)."""
+    path = os.environ.get("RAG_EXTRA_INSTRUCTIONS_FILE", "").strip()
+    if path:
+        try:
+            return Path(os.path.expanduser(path)).read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+    return os.environ.get("RAG_EXTRA_INSTRUCTIONS", "").replace("\\n", "\n").strip()
 
 
 def load_config() -> Config:
@@ -58,7 +88,7 @@ def load_config() -> Config:
         db_path=_path("RAG_DB", home / "db" / "rag.sqlite3"),
         host=e("RAG_HOST", "127.0.0.1"),
         port=int(e("RAG_PORT", "10007")),
-        ollama_url=e("RAG_OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/"),
+        embed_url=_embed_url(),
         embed_model=e("RAG_EMBED_MODEL", "bge-m3"),
         embed_doc_prefix=e("RAG_EMBED_DOC_PREFIX", ""),
         embed_query_prefix=e("RAG_EMBED_QUERY_PREFIX", ""),
@@ -68,12 +98,22 @@ def load_config() -> Config:
         or_weight=float(e("RAG_OR_WEIGHT", "0.4")),
         rerank_url=e("RAG_RERANK_URL", "").strip(),
         rerank_model=e("RAG_RERANK_MODEL", ""),
+        rerank_pool=int(e("RAG_RERANK_POOL", "60")),
+        rerank_min=float(e("RAG_RERANK_MIN", "0.5")),
+        rerank_note=e("RAG_RERANK_NOTE", "").strip(),
+        extra_instructions=_extra_instructions(),
+        summary_url=e("RAG_SUMMARY_URL", "").strip(),
         summary_model=e("RAG_SUMMARY_MODEL", ""),
         chunk_chars=int(e("RAG_CHUNK_CHARS", "1100")),
         chunk_max_chars=int(e("RAG_CHUNK_MAX_CHARS", "1800")),
         ocr=e("RAG_OCR", "1").lower() not in ("0", "false", "no", "off"),
         ocr_langs=e("RAG_OCR_LANGS", "spa+cat+eng"),
         ocr_timeout=int(e("RAG_OCR_TIMEOUT", "3600")),
+        embed_timeout=float(e("RAG_EMBED_TIMEOUT", "300")),
+        query_timeout=float(e("RAG_QUERY_TIMEOUT", "30")),
+        rerank_timeout=float(e("RAG_RERANK_TIMEOUT", "45")),
+        summary_timeout=float(e("RAG_SUMMARY_TIMEOUT", "300")),
+        copy_timeout=float(e("RAG_COPY_TIMEOUT", "900")),
         stable_seconds=float(e("RAG_STABLE_SECONDS", "2")),
         rescan_seconds=int(e("RAG_RESCAN_SECONDS", "60")),
         allowed_origins=tuple(o.strip() for o in e("RAG_ALLOWED_ORIGINS", "").split(",") if o.strip()),

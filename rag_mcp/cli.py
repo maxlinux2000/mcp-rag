@@ -77,9 +77,12 @@ def _eval(path: str, k: int, show_all: bool) -> None:
     store, embedder, reranker = Store(cfg.db_path), Embedder(cfg), Reranker(cfg)
     cases = [json.loads(l) for l in open(path, encoding="utf-8") if l.strip() and not l.lstrip().startswith("#")]
     hit_at: list[int | None] = []
+    confs: list[str] = []
     for case in cases:
-        res = retrieval.search(cfg, store, embedder, reranker, case["query"], top_k=k,
-                               language=case.get("language"), filename=case.get("filename_filter"))["results"]
+        full = retrieval.search(cfg, store, embedder, reranker, case["query"], top_k=k,
+                                language=case.get("language"), filename=case.get("filename_filter"))
+        res = full["results"]
+        confs.append(full["confidence"])
 
         def ok(r: dict) -> bool:
             if "filename" in case and case["filename"].lower() not in r["filename"].lower():
@@ -105,6 +108,62 @@ def _eval(path: str, k: int, show_all: bool) -> None:
     rk = sum(1 for p in hit_at if p) / n
     mrr = sum(1 / p for p in hit_at if p) / n
     print(f"\ncasos={n}  recall@1={r1:.2f}  recall@{k}={rk:.2f}  MRR={mrr:.3f}")
+    # Calibración: ¿es de fiar la «confianza»? Lo deseable: alta -> casi siempre @1; baja -> casi siempre fallo.
+    print("\nconfianza   casos   acierto@1   acierto@%d" % k)
+    for level in ("alta", "media", "baja"):
+        idx = [i for i, c in enumerate(confs) if c == level]
+        if idx:
+            a1 = sum(1 for i in idx if hit_at[i] == 1) / len(idx)
+            ak = sum(1 for i in idx if hit_at[i]) / len(idx)
+            print(f"{level:<10} {len(idx):>6}   {a1:>8.2f}   {ak:>9.2f}")
+
+
+def _search(args) -> None:
+    """Consulta el índice desde la consola (usa la misma lógica y servicios que el servidor MCP)."""
+    from . import retrieval
+    from .rerank import Reranker
+
+    cfg = load_config()
+    store, embedder, reranker = Store(cfg.db_path), Embedder(cfg), Reranker(cfg)
+    res = retrieval.search(cfg, store, embedder, reranker, " ".join(args.query), top_k=args.k,
+                           language=args.language, filename=args.filename, doc_id=args.doc_id,
+                           around=args.around)
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return
+    tty = sys.stdout.isatty()
+    b = lambda t: f"\033[1m{t}\033[0m" if tty else t
+    d = lambda t: f"\033[2m{t}\033[0m" if tty else t
+    print(b(f"Confianza: {res['confidence']}") + d(f"   ({res['count']} resultados)"))
+    if res.get("aviso"):
+        print(d("Aviso: " + res["aviso"]))
+    limit = None if args.full else 500
+    for r in res["results"]:
+        meta = [r["match"]]
+        if "semantic_similarity" in r:
+            meta.append(f"sim={r['semantic_similarity']:.2f}")
+        if "rerank_relevance" in r:
+            meta.append(f"rerank={r['rerank_relevance']:.2f}")
+        sec = f" [{r['section']}]" if r.get("section") else ""
+        print("\n" + b(f"#{r['rank']}  {r['filename']}  p.{r['page']}{sec}") + d(f"  ({', '.join(meta)})  chunk={r['chunk_id']}"))
+        for c in r.get("before", []):
+            print(d(f"   ↑ p.{c['page']}: {c['text'][:200]!r}"))
+        text = r["text"] if limit is None or len(r["text"]) <= limit else r["text"][:limit] + "…"
+        print(text)
+        for c in r.get("after", []):
+            print(d(f"   ↓ p.{c['page']}: {c['text'][:200]!r}"))
+
+
+def _docs(language: str | None) -> None:
+    """Lista los documentos indexados."""
+    store = Store(load_config().db_path)
+    total, docs = store.list_docs(language, 1000, 0)
+    print(f"{total} documentos")
+    for x in docs:
+        print(f"\n{x['filename']}  [{','.join(x['languages'])}]  {x['pages']} págs, {x['chunks']} fragmentos"
+              f"{'  (OCR)' if x['ocr'] else ''}  id={x['doc_id']}")
+        if x["topics"]:
+            print("   temas: " + ", ".join(x["topics"][:8]))
 
 
 def main() -> None:
@@ -114,6 +173,17 @@ def main() -> None:
     sub.add_parser("status", help="muestra estadísticas del índice")
     r = sub.add_parser("reindex", help="reindexa todo desde processed/")
     r.add_argument("--yes", action="store_true")
+    q = sub.add_parser("search", help="consulta el índice desde la consola")
+    q.add_argument("query", nargs="+", help="texto de la búsqueda (con o sin comillas)")
+    q.add_argument("-k", type=int, default=5, help="nº de resultados (def. 5)")
+    q.add_argument("-l", "--language", help="solo fragmentos en este idioma (es, en, ca…)")
+    q.add_argument("-f", "--filename", help="solo archivos cuyo nombre contenga este texto")
+    q.add_argument("-d", "--doc-id", dest="doc_id", help="solo este documento (doc_id)")
+    q.add_argument("-a", "--around", type=int, default=0, help="añade N fragmentos vecinos a cada resultado")
+    q.add_argument("--full", action="store_true", help="texto completo de cada fragmento (sin recortar)")
+    q.add_argument("--json", action="store_true", help="salida JSON completa (para jq/scripts)")
+    dd = sub.add_parser("docs", help="lista los documentos indexados")
+    dd.add_argument("-l", "--language")
     e = sub.add_parser("eval", help="mide recall@k con un fichero JSONL de preguntas esperadas")
     e.add_argument("file")
     e.add_argument("-k", type=int, default=5)
@@ -123,7 +193,13 @@ def main() -> None:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    if args.cmd == "status":
+    if args.cmd in ("search", "docs"):
+        logging.getLogger().setLevel(logging.ERROR)   # la salida ya incluye los avisos relevantes
+    if args.cmd == "search":
+        _search(args)
+    elif args.cmd == "docs":
+        _docs(args.language)
+    elif args.cmd == "status":
         _status()
     elif args.cmd == "eval":
         _eval(args.file, args.k, args.all)

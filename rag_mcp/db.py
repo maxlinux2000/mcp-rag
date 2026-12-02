@@ -292,23 +292,33 @@ class Store:
             return []
 
     def _keyword_hits(self, query: str, limit: int, language: str | None,
-                      docs: list[str] | None) -> tuple[list[int], list[int]]:
-        """Devuelve (and_ids, or_ids), cada lista ordenada por BM25.
+                      docs: list[str] | None) -> tuple[list[int], list[int], list[int]]:
+        """Devuelve (and_ids, near_ids, or_ids), cada lista ordenada por BM25.
 
-        and_ids: fragmentos con TODOS los términos con contenido de la consulta.
-        or_ids:  fragmentos con alguno de los términos (sin los de and_ids).
-        Cada palabra se busca por su raíz (es/ca/en), así «inmovilizar» encuentra «inmovilice»."""
+        and_ids:  contienen TODOS los términos con contenido de la consulta.
+        near_ids: contienen todos menos uno (solo con ≥3 términos): lo habitual en preguntas en
+                  lenguaje natural, donde alguna palabra no aparece en el texto.
+        or_ids:   contienen alguno (sin los anteriores).
+        Cada palabra se busca por su raíz (es/ca/en): «inmovilizar» encuentra «inmovilice»."""
         toks = list(dict.fromkeys(t for t in tokens(query) if len(t) > 1))[:32]
         if not toks:
-            return [], []
+            return [], [], []
         group = lambda t: "(" + " OR ".join(query_terms(t)) + ")"
         content = [t for t in toks if t not in _SHORT_STOP]
         and_ids: list[int] = []
         if len(content) >= 2:
             and_ids = self._fts(" AND ".join(group(t) for t in content), limit, language, docs)
-        seen = set(and_ids)
+        and_set = set(and_ids)
         or_all = self._fts(" OR ".join(group(t) for t in (content or toks)), limit, language, docs)
-        return and_ids, [c for c in or_all if c not in seen]
+        near_ids: list[int] = []
+        if 3 <= len(content) <= 8:
+            near: set[int] = set()
+            for i in range(len(content)):
+                rest = content[:i] + content[i + 1:]
+                near.update(self._fts(" AND ".join(group(t) for t in rest), limit, language, docs))
+            near_ids = [c for c in or_all if c in near and c not in and_set]
+        used = and_set | set(near_ids)
+        return and_ids, near_ids, [c for c in or_all if c not in used]
 
     def _vectors(self, model: str) -> dict | None:
         gen = self._gen()
@@ -347,11 +357,11 @@ class Store:
                language: str | None, filename: str | None, doc_id: str | None,
                or_weight: float = 0.4, pool: int = 60) -> list[dict]:
         """Candidatos fusionados (RRF ponderado). Cada uno lleva `match`:
-        all_terms (contiene todos los términos), some_terms (alguno) o semantic_only."""
+        all_terms (todos los términos), most_terms (todos menos uno), some_terms (alguno) o semantic_only."""
         docs = self._filter_doc_ids(filename, doc_id)
         if docs is not None and not docs:
             return []
-        and_ids, or_ids = self._keyword_hits(query, pool, language, docs)
+        and_ids, near_ids, or_ids = self._keyword_hits(query, pool, language, docs)
 
         vec_ids: list[int] = []
         vc = None
@@ -378,13 +388,13 @@ class Store:
         # coincidencias parciales no desplacen a lo que responde a la consulta completa.
         K = 60.0
         fused: dict[int, float] = {}
-        for ids, w in ((and_ids, 1.0), (or_ids, or_weight), (vec_ids, 1.0)):
+        for ids, w in ((and_ids, 1.0), (near_ids, 0.7), (or_ids, or_weight), (vec_ids, 1.0)):
             for r, cid in enumerate(ids, start=1):
                 fused[cid] = fused.get(cid, 0.0) + w / (K + r)
         if not fused:
             return []
         best = sorted(fused, key=fused.get, reverse=True)[:limit]
-        and_set, or_set = set(and_ids), set(or_ids)
+        and_set, near_set, or_set = set(and_ids), set(near_ids), set(or_ids)
         vec_rank = {cid: i + 1 for i, cid in enumerate(vec_ids)}
 
         marks = ",".join("?" * len(best))
@@ -405,7 +415,8 @@ class Store:
                 "page": r["page"],
                 "section": r["section"] or None,
                 "language": r["language"],
-                "match": "all_terms" if cid in and_set else "some_terms" if cid in or_set else "semantic_only",
+                "match": ("all_terms" if cid in and_set else "most_terms" if cid in near_set
+                          else "some_terms" if cid in or_set else "semantic_only"),
                 "text": r["text"],
                 "_doc_id": r["doc_id"], "_idx": r["idx"],   # internos (los quita retrieval)
             }

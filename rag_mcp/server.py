@@ -41,6 +41,8 @@ Reglas:
 - "rank" es solo el orden; no indica certeza. Juzga leyendo el texto. Fíjate en "match" (all_terms es
   la señal más fuerte; some_terms/semantic_only pueden ser de otro tema) y en "aviso"/"max_similarity":
   si avisan de resultados poco afinados, no los uses como respuesta: reformula o di que no consta.
+- "confidence" resume la fiabilidad del mejor resultado: con "baja" NO respondas con ese contenido
+  (reformula o di que no consta); con "media" comprueba que el texto responde exactamente a lo preguntado.
 - Cita siempre archivo y página."""
 
 
@@ -48,7 +50,7 @@ def build_server(cfg: Config, store: Store, embedder: Embedder, ingestor: Ingest
     reranker = Reranker(cfg)
     mcp = FastMCP(
         "rag-local",
-        instructions=INSTRUCTIONS,
+        instructions=INSTRUCTIONS + (f"\n\nContexto del dominio:\n{cfg.extra_instructions}" if cfg.extra_instructions else ""),
         host=cfg.host,
         port=cfg.port,
         streamable_http_path="/mcp",
@@ -82,9 +84,10 @@ def build_server(cfg: Config, store: Store, embedder: Embedder, ingestor: Ingest
         más relevantes, ya ordenados (rank 1 = el mejor), con archivo, página, sección e idioma.
         `rank` solo ordena: no es una medida de relevancia. `semantic_similarity` es el coseno real.
         `match` indica cómo entró cada fragmento: all_terms (contiene todos los términos de la consulta,
-        por raíces: «inmovilizar» ≈ «inmovilice»), some_terms (solo alguno) o semantic_only.
-        Si hay `aviso` (similitud baja, sin coincidencias completas, sin reranker…) tómalo en serio:
-        reformula o responde que no consta. `max_similarity` es la mejor similitud semántica obtenida.
+        por raíces: «inmovilizar» ≈ «inmovilice»), most_terms (todos menos uno), some_terms (alguno) o
+        semantic_only. `confidence` (alta/media/baja) valora el mejor resultado con señales independientes
+        (términos, similitud semántica y, si hay reranker, su relevancia 0-1 en `rerank_relevance`).
+        Si es "baja" o hay `aviso`, tómalo en serio: reformula o responde que no consta.
 
         query: texto libre en cualquier idioma. top_k: 1-30.
         language: restringe a fragmentos en ese idioma (es, en, ca…).
@@ -137,7 +140,7 @@ def build_server(cfg: Config, store: Store, embedder: Embedder, ingestor: Ingest
             return {
                 **store.stats(),
                 "embeddings": embedder.model if embedder.enabled else "desactivados (solo BM25)",
-                "reranker": reranker.url if reranker.enabled else "desactivado",
+                "reranker": reranker.url if reranker.enabled else (cfg.rerank_note or "desactivado"),
                 "ingest": ingestor.status(),
             }
         return await asyncio.to_thread(run)

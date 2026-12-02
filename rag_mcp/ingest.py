@@ -28,7 +28,7 @@ from .textproc import stems_for_index
 log = logging.getLogger("rag_mcp.ingest")
 DetectorFactory.seed = 0
 
-DEFER_SECONDS = 90  # reintento cuando Ollama no está disponible
+DEFER_SECONDS = 90  # reintento cuando el servidor de embeddings no está disponible
 
 
 class IngestError(Exception):
@@ -139,7 +139,8 @@ def keywords(text: str, n: int = 12) -> list[str]:
 
 
 def llm_summary(cfg: Config, title: str, sample: str, language: str) -> tuple[str, list[str]] | None:
-    if not cfg.summary_model:
+    """Resumen y temas con un LLM local vía /v1/chat/completions (llama-server). Opcional."""
+    if not cfg.summary_url:
         return None
     prompt = (
         "Eres un bibliotecario. Con el siguiente inicio de un documento devuelve SOLO un JSON con las claves "
@@ -149,13 +150,17 @@ def llm_summary(cfg: Config, title: str, sample: str, language: str) -> tuple[st
     )
     try:
         r = httpx.post(
-            f"{cfg.ollama_url}/api/generate",
-            json={"model": cfg.summary_model, "prompt": prompt, "stream": False, "format": "json",
-                  "options": {"temperature": 0.1, "num_predict": 400}},
-            timeout=300,
+            cfg.summary_url,
+            json={"model": cfg.summary_model or "default",
+                  "messages": [{"role": "user", "content": prompt}],
+                  "temperature": 0.1, "max_tokens": 500,
+                  "response_format": {"type": "json_object"}},
+            timeout=cfg.summary_timeout,
         )
         r.raise_for_status()
-        data = json.loads(r.json()["response"])
+        raw = r.json()["choices"][0]["message"]["content"].strip()
+        raw = re.sub(r"^```(?:json)?|```$", "", raw, flags=re.M).strip()
+        data = json.loads(raw)
         topics = [str(t).strip() for t in data.get("topics", []) if str(t).strip()][:12]
         return str(data.get("summary", "")).strip(), topics
     except Exception as exc:  # el resumen nunca debe tumbar la ingesta
@@ -256,7 +261,7 @@ class Ingestor:
 
     def process(self, path: Path) -> None:
         self.deferred.pop(path, None)
-        if not wait_stable(path, self.cfg.stable_seconds):
+        if not wait_stable(path, self.cfg.stable_seconds, self.cfg.copy_timeout):
             if not path.exists():
                 return
             raise IngestError("el fichero no terminó de copiarse a tiempo")
