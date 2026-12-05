@@ -42,7 +42,8 @@ def confidence(cfg: Config, top: dict | None) -> tuple[str, dict]:
 
 def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, query: str,
            top_k: int = 8, language: str | None = None, filename: str | None = None,
-           doc_id: str | None = None, around: int = 0) -> dict:
+           doc_id: str | None = None, around: int = 0, extras: bool = False) -> dict:
+    """extras=True (interfaz web): añade por resultado `kind`, `char_start`, `char_end` y su propia `confidence`."""
     notes: list[str] = []
     qvec = None
     if embedder.enabled:
@@ -87,6 +88,10 @@ def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, qu
             r["before"], r["after"] = store.neighbors(r["_doc_id"], r["_idx"], around)
         r.pop("_doc_id", None)
         r.pop("_idx", None)
+        kind, start, end = r.pop("_kind", "pdf"), r.pop("_start", None), r.pop("_end", None)
+        if extras:
+            r["kind"], r["char_start"], r["char_end"] = kind, start, end
+            r["confidence"] = confidence(cfg, r)[0]
 
     conf, signals = confidence(cfg, results[0] if results else None)
     out: dict = {"query": query, "count": len(results), "confidence": conf, "results": results}

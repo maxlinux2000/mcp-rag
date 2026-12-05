@@ -2,7 +2,7 @@
 
 Un único servicio Python que:
 
-1. **Vigila `inbox/`**, espera a que el PDF termine de copiarse, extrae el texto (OCR con `ocrmypdf` si está
+1. **Vigila `inbox/`**, espera a que el PDF/TXT/MD termine de copiarse, extrae el texto (OCR con `ocrmypdf` si está
    escaneado), limpia cabeceras/pies/créditos, detecta encabezados, trocea por párrafos, detecta el idioma por
    fragmento, genera embeddings (bge-m3 vía llama.cpp) y los indexa en SQLite (FTS5 con raíces + vectores).
 2. Mueve el PDF a `processed/` (o a `failed/` con un `.log`). El `doc_id` es un hash del contenido: un duplicado
@@ -50,6 +50,38 @@ Si falta `llama-server` o un modelo, rag-mcp se configura en modo solo-palabras-
     # OCR (opcional):
     sudo apt install ocrmypdf tesseract-ocr tesseract-ocr-spa tesseract-ocr-cat tesseract-ocr-eng
 
+## Interfaz web
+
+`http://127.0.0.1:10010/` (el instalador elige el primer puerto libre desde 10010 y lo guarda en `config.env`;
+`--no-web` la desactiva). Va en el mismo proceso que el MCP, sin dependencias nuevas ni CDN.
+
+- **Subir** PDF, TXT y MD (arrastrando o eligiendo ficheros; límite `RAG_WEB_MAX_MB`, 200 por defecto).
+- **Inbox**: cada fichero con su estado (`waiting`, `processing`, `retrying` si el servidor de embeddings no
+  responde) y **Delete**. El que se está procesando no se puede borrar.
+- **Processed**: documentos indexados (enlace al original) con **Delete**, que borra el fichero **y** su
+  entrada del índice (la búsqueda deja de devolverlo). Los ficheros sin entrada, como los duplicados, también se listan.
+  Cada fila tiene **Re-procesar**: quita el documento del índice y devuelve el fichero a Inbox para procesarlo
+  desde cero (el fichero espera oculto mientras se borra el índice, así no se confunde con un duplicado).
+- **Re-procesar todo** (cabecera de Processed): lo mismo con todos los documentos y los ficheros sin índice
+  (omite los `.duplicado-`). Útil tras cambiar de modelo de embeddings o de parámetros de troceado. Hasta que
+  termine, las búsquedas devuelven resultados incompletos.
+- **Resetear base de datos**: vacía el índice (documentos, fragmentos y vectores) **sin tocar los ficheros**, que
+  quedan en Processed como «sin índice» y se pueden re-procesar. Exige escribir `RESETEAR` y no se puede hacer
+  mientras se procesa un documento. Todas estas acciones muestran un aviso con sus consecuencias.
+- **Failed**: ficheros con **Ver** log, **Reintentar** (devuelve el fichero a Inbox y borra su log) y **Delete**
+  (fichero y log por separado).
+- **Buscador**: preview de las primeras 28 palabras, página (PDF) o líneas (TXT/MD), **confianza por resultado**
+  (alta/media/baja; heurística, ver abajo) y, con **doble clic** (o Enter), abre el original: los PDF en la página
+  del fragmento (`#page=N`, que respetan los visores de Chrome/Firefox/Edge de escritorio; muchos móviles lo
+  ignoran) y los TXT/MD en un visor con el fragmento resaltado.
+
+Seguridad: sin autenticación, solo loopback (`RAG_WEB_HOST`). Se rechazan Host ajenos (DNS rebinding) y, en
+subir/borrar, orígenes distintos y peticiones sin la cabecera `X-RAG-UI`; solo se sirven ficheros de
+inbox/processed/failed y los nombres se sanean. **No la expongas a la red sin añadir autenticación.**
+
+TXT y MD: se indexan por párrafos conservando la posición exacta de cada fragmento; en MD los encabezados `#`
+definen la sección. Un TXT no tiene páginas: se usan bloques virtuales de 50 líneas y la web muestra las líneas.
+
 ## Uso
 
     cp *.pdf ~/IA/MCP/rag/inbox/
@@ -77,6 +109,7 @@ Sin el CLI, por HTTP (el servidor es sin estado: no hace falta `initialize`):
          -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_knowledge","arguments":{"query":"inmovilizar pierna","top_k":3}}}' \
       | sed -n 's/^data: //p' | jq -r '.result.content[0].text | fromjson | .results[] | "\(.filename) p.\(.page): \(.text[0:200])"'
 
+Puertos: 10007 MCP · 10008 embeddings · 10009 reranker · 10010+ interfaz web.
 Cliente MCP: `http://127.0.0.1:10007/mcp` (Streamable HTTP, sin autenticación). Page Assist y otras
 extensiones de navegador están permitidas por defecto; para otros orígenes, `RAG_ALLOWED_ORIGINS`.
 

@@ -10,7 +10,7 @@
 #   ├── MCP/rag/                        ← código + venv + config.env + inbox/processed/failed/db
 #   └── scripts/                        ← lanzadores de llama-server (embeddings y reranker)
 #
-# Uso:  ./install.sh [--no-models] [--no-service] [--with-reranker | --no-reranker] [--uninstall] [--help]
+# Uso:  ./install.sh [--no-models] [--no-service] [--with-reranker | --no-reranker] [--no-web] [--uninstall] [--help]
 # El reranker se activa solo si se detecta una GPU utilizable (en CPU penaliza más de lo que aporta).
 # Variables opcionales: IA_HOME, LLAMA_SERVER, EMBED_PORT, RERANK_PORT, HF_ENDPOINT, HF_TOKEN
 set -euo pipefail
@@ -50,6 +50,7 @@ WITH_SERVICE=1
 WITH_MODELS=1
 UNINSTALL=0
 RERANKER_MODE="auto"   # auto | on | off
+WITH_WEB=1
 MIN_FREE_VRAM_MIB="${RERANK_MIN_VRAM_MIB:-1536}"
 
 info() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
@@ -63,11 +64,12 @@ Uso: $0 [opciones]
   --no-service   no crea ni activa servicios systemd
   --with-reranker  fuerza el reranker aunque no se detecte GPU
   --no-reranker    desactiva el reranker (no descarga su modelo ni crea su servicio)
+  --no-web         no activa la interfaz web (por defecto: http://127.0.0.1:<puerto libre desde 10010>)
   --uninstall    desinstala código y servicios (conserva modelos, datos y config.env)
   --help         muestra esta ayuda
 
 Sin opción, el reranker se decide solo: se activa si llama-server ve una GPU con >= ${MIN_FREE_VRAM_MIB} MiB libres.
-Variables: IA_HOME (def. ~/IA), LLAMA_SERVER (ruta de llama-server), EMBED_PORT ($EMBED_PORT),
+Variables: IA_HOME (def. ~/IA), LLAMA_SERVER (ruta de llama-server), EMBED_PORT ($EMBED_PORT), RAG_WEB_PORT,
            RERANK_PORT ($RERANK_PORT), RERANK_MIN_VRAM_MIB ($MIN_FREE_VRAM_MIB), HF_ENDPOINT, HF_TOKEN
 EOF
 }
@@ -78,6 +80,7 @@ for arg in "$@"; do
         --no-service) WITH_SERVICE=0 ;;
         --with-reranker) RERANKER_MODE="on" ;;
         --no-reranker)   RERANKER_MODE="off" ;;
+        --no-web)        WITH_WEB=0 ;;
         --uninstall)  UNINSTALL=1 ;;
         -h|--help)    usage; exit 0 ;;
         *) usage; die "opción desconocida: $arg" ;;
@@ -314,6 +317,11 @@ if [[ ! -f "$CONF_FILE" ]]; then
 # Orígenes web extra permitidos (extensiones de navegador y localhost ya lo están; "*" = todos)
 #RAG_ALLOWED_ORIGINS="https://mi-app.local:3000"
 
+# --- Interfaz web (subir/borrar documentos, ver inbox/processed/failed, buscar) ---
+# El puerto lo fija install.sh (bloque gestionado). Sin autenticación: solo escucha en loopback.
+#RAG_WEB_HOST="127.0.0.1"
+#RAG_WEB_MAX_MB="200"        # tamaño máximo de un fichero subido
+
 # --- Búsqueda (heurísticos: ajústalos con \`rag-mcp eval\`) ---
 #RAG_MIN_SIMILARITY="0.35"   # descarta parciales/semánticos por debajo de este coseno
 #RAG_LOW_SIMILARITY="0.55"   # señal «semántica» de la confianza
@@ -358,11 +366,34 @@ else
     info "Configuración existente conservada: $CONF_FILE"
 fi
 
+# Puerto de la interfaz web: el primero libre desde 10010 (o el que ya usaba esta instalación).
+port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+pick_web_port() {
+    local p prev="" mine=0
+    prev="$(sed -n 's/^RAG_WEB_PORT="\([0-9]*\)".*/\1/p' "$CONF_FILE" 2>/dev/null | tail -1)"
+    p="${RAG_WEB_PORT:-${prev:-10010}}"
+    have_user_systemd && systemctl --user is-active --quiet rag-mcp.service 2>/dev/null && mine=1
+    while (( p < 10200 )); do
+        if [[ "$p" != "$PORT" && "$p" != "$EMBED_PORT" && "$p" != "$RERANK_PORT" ]]; then
+            if ! port_busy "$p"; then echo "$p"; return; fi
+            if (( mine )) && [[ "$p" == "$prev" ]]; then echo "$p"; return; fi   # lo ocupa nuestro propio servicio
+        fi
+        p=$((p + 1))
+    done
+    echo "$p"
+}
+WEB_PORT=""
+if [[ $WITH_WEB -eq 1 ]]; then
+    WEB_PORT="$(pick_web_port)"
+    info "Interfaz web: http://127.0.0.1:${WEB_PORT}/"
+fi
+
 # Bloque gestionado: se reescribe en cada ejecución (lo último gana, también en systemd).
 sed -i '/^# >>> install.sh (gestionado)/,/^# <<< install.sh (gestionado)/d' "$CONF_FILE"
 {
     echo '# >>> install.sh (gestionado): no lo edites, se reescribe al reinstalar'
     echo "RAG_HOME=\"$MCP_DIR\""
+    if [[ $WITH_WEB -eq 1 ]]; then echo "RAG_WEB=\"1\""; echo "RAG_WEB_PORT=\"$WEB_PORT\""; else echo "RAG_WEB=\"0\""; fi
     if [[ $HAVE_LLAMA -eq 1 && $HAVE_EMBED -eq 1 ]]; then
         echo "RAG_EMBED_MODEL=\"bge-m3\""
         echo "RAG_EMBED_URL=\"http://127.0.0.1:${EMBED_PORT}/v1/embeddings\""
@@ -495,8 +526,9 @@ cat <<EOF
 
 Instalación completada
   MCP:        http://127.0.0.1:${PORT}/mcp
+  Web:        ${WEB_PORT:+http://127.0.0.1:$WEB_PORT/}${WEB_PORT:-desactivada (--no-web)}
   Código/venv $MCP_DIR
-  Inbox:      $MCP_DIR/inbox      (copia aquí tus PDFs)
+  Inbox:      $MCP_DIR/inbox      (copia aquí tus PDF/TXT/MD, o súbelos desde la web)
   Config:     $CONF_FILE
   Modelos:    $EMBED_DIR   $RERANK_DIR
   Scripts:    $SCRIPTS_DIR

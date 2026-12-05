@@ -27,7 +27,9 @@ CREATE TABLE IF NOT EXISTS docs (
     ocr         INTEGER DEFAULT 0,
     embed_model TEXT,
     size_bytes  INTEGER,
-    added_at    TEXT
+    added_at    TEXT,
+    stored_name TEXT,          -- nombre del fichero dentro de processed/ (puede diferir de filename)
+    kind        TEXT DEFAULT 'pdf'   -- pdf | txt | md
 );
 CREATE TABLE IF NOT EXISTS chunks (
     id       INTEGER PRIMARY KEY,
@@ -38,7 +40,9 @@ CREATE TABLE IF NOT EXISTS chunks (
     language TEXT,
     text     TEXT NOT NULL,
     stems    TEXT,              -- raíces (snowball) de text: es lo que indexa FTS5
-    emb      BLOB
+    emb      BLOB,
+    char_start INTEGER,         -- txt/md: posición del fragmento en el fichero original
+    char_end   INTEGER
 );
 CREATE INDEX IF NOT EXISTS chunks_doc ON chunks(doc_id, idx);
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
@@ -82,10 +86,24 @@ class Store:
         c = self.conn()
         migrated = self._migrate_old(c)
         c.executescript(SCHEMA)
+        self._ensure_columns(c)
         if migrated:
             c.execute("INSERT INTO chunks_fts(chunks_fts) VALUES('rebuild')")
             self._bump(c)
         c.commit()
+
+    @staticmethod
+    def _ensure_columns(c: sqlite3.Connection) -> None:
+        """Añade columnas nuevas a bases creadas con versiones anteriores."""
+        want = {
+            "docs": [("stored_name", "TEXT"), ("kind", "TEXT DEFAULT 'pdf'")],
+            "chunks": [("char_start", "INTEGER"), ("char_end", "INTEGER")],
+        }
+        for table, cols in want.items():
+            have = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
+            for name, decl in cols:
+                if name not in have:
+                    c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
 
     def _migrate_old(self, c: sqlite3.Connection) -> bool:
         """Bases creadas con versiones anteriores: añade `stems`, lo calcula y reconstruye FTS5."""
@@ -136,24 +154,52 @@ class Store:
         with c:
             c.execute(
                 "INSERT INTO docs(doc_id, filename, title, language, languages, pages, n_chunks, summary,"
-                " topics, ocr, embed_model, size_bytes, added_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " topics, ocr, embed_model, size_bytes, added_at, stored_name, kind) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     doc["doc_id"], doc["filename"], doc["title"], doc["language"],
                     json.dumps(doc["languages"]), doc["pages"], len(chunks), doc["summary"],
                     json.dumps(doc["topics"], ensure_ascii=False), int(doc["ocr"]),
                     doc["embed_model"], doc["size_bytes"], time.strftime("%Y-%m-%dT%H:%M:%S"),
+                    doc.get("stored_name"), doc.get("kind", "pdf"),
                 ),
             )
             c.executemany(
-                "INSERT INTO chunks(doc_id, idx, page, section, language, text, stems, emb) VALUES (?,?,?,?,?,?,?,?)",
+                "INSERT INTO chunks(doc_id, idx, page, section, language, text, stems, emb, char_start, char_end)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?)",
                 [
                     (doc["doc_id"], ch["idx"], ch["page"], ch["section"], ch["language"], ch["text"],
                      ch.get("stems") or stems_for_index(ch["text"], ch["language"] or "es"),
-                     ch["emb"].astype(np.float32).tobytes() if ch.get("emb") is not None else None)
+                     ch["emb"].astype(np.float32).tobytes() if ch.get("emb") is not None else None,
+                     ch.get("char_start"), ch.get("char_end"))
                     for ch in chunks
                 ],
             )
             self._bump(c)
+
+    def delete_document(self, doc_id: str) -> bool:
+        """Borra el documento y todos sus fragmentos (también de FTS5, vía trigger)."""
+        c = self.conn()
+        with c:
+            c.execute("DELETE FROM chunks WHERE doc_id=?", (doc_id,))
+            n = c.execute("DELETE FROM docs WHERE doc_id=?", (doc_id,)).rowcount
+            self._bump(c)
+        return n > 0
+
+    def get_doc(self, doc_id: str) -> sqlite3.Row | None:
+        return self.conn().execute("SELECT * FROM docs WHERE doc_id=?", (doc_id,)).fetchone()
+
+    def docs_without_stored_name(self) -> list[sqlite3.Row]:
+        return self.conn().execute("SELECT doc_id, filename FROM docs WHERE stored_name IS NULL").fetchall()
+
+    def set_stored_name(self, doc_id: str, name: str, kind: str) -> None:
+        c = self.conn()
+        with c:
+            c.execute("UPDATE docs SET stored_name=?, kind=? WHERE doc_id=?", (name, kind, doc_id))
+
+    def chunk_row(self, chunk_id: int) -> sqlite3.Row | None:
+        return self.conn().execute(
+            "SELECT id, doc_id, idx, page, section, char_start, char_end FROM chunks WHERE id=?", (chunk_id,)
+        ).fetchone()
 
     def clear_all(self) -> None:
         c = self.conn()
@@ -198,6 +244,9 @@ class Store:
             "summary": r["summary"],
             "ocr": bool(r["ocr"]),
             "added_at": r["added_at"],
+            "stored_name": r["stored_name"],
+            "kind": r["kind"] or "pdf",
+            "size_bytes": r["size_bytes"],
         }
 
     def resolve_doc(self, ref: str) -> sqlite3.Row:
@@ -400,7 +449,8 @@ class Store:
         marks = ",".join("?" * len(best))
         rows = {
             r["id"]: r for r in self.conn().execute(
-                f"SELECT c.id, c.doc_id, c.idx, c.page, c.section, c.language, c.text, d.filename, d.title "
+                f"SELECT c.id, c.doc_id, c.idx, c.page, c.section, c.language, c.text, c.char_start, c.char_end,"
+                f" d.filename, d.title, d.kind "
                 f"FROM chunks c JOIN docs d ON d.doc_id = c.doc_id WHERE c.id IN ({marks})", best,
             ).fetchall()
         }
@@ -419,6 +469,7 @@ class Store:
                           else "some_terms" if cid in or_set else "semantic_only"),
                 "text": r["text"],
                 "_doc_id": r["doc_id"], "_idx": r["idx"],   # internos (los quita retrieval)
+                "_kind": r["kind"] or "pdf", "_start": r["char_start"], "_end": r["char_end"],
             }
             if vc is not None and cid in vc["pos"]:
                 item["semantic_similarity"] = round(float(vc["mat"][vc["pos"][cid]] @ qvec), 4)

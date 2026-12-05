@@ -11,7 +11,34 @@ from . import __version__
 from .config import load_config
 from .db import Store
 from .embed import Embedder
-from .ingest import Ingestor, unique_dest
+from .ingest import Ingestor, list_documents, unique_dest
+
+
+def _start_web(cfg, store, embedder, ingestor) -> None:
+    """Interfaz web en otro puerto y en un hilo del mismo proceso. Si el puerto está ocupado, se avisa y
+    el servidor MCP sigue funcionando."""
+    if not cfg.web_enabled:
+        return
+    import socket
+    import threading
+
+    import uvicorn
+
+    from .rerank import Reranker
+    from .web import build_web_app
+
+    try:
+        with socket.socket(socket.AF_INET6 if ":" in cfg.web_host else socket.AF_INET) as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind((cfg.web_host, cfg.web_port))
+    except OSError as exc:
+        logging.warning("Interfaz web NO iniciada: %s:%d no disponible (%s). Cambia RAG_WEB_PORT.",
+                        cfg.web_host, cfg.web_port, exc)
+        return
+    app = build_web_app(cfg, store, embedder, Reranker(cfg), ingestor)
+    server = uvicorn.Server(uvicorn.Config(app, host=cfg.web_host, port=cfg.web_port, log_level="warning"))
+    threading.Thread(target=server.run, name="web-ui", daemon=True).start()
+    logging.info("Interfaz web en http://%s:%d/", cfg.web_host, cfg.web_port)
 
 
 def _serve() -> None:
@@ -30,6 +57,7 @@ def _serve() -> None:
     logging.info("rag-mcp %s | inbox=%s | embeddings=%s", __version__, cfg.inbox,
                  cfg.embed_model if embedder.enabled else "OFF (solo BM25)")
     ingestor.start()
+    _start_web(cfg, store, embedder, ingestor)
 
     import uvicorn
     from .server import build_app, build_server
@@ -45,8 +73,8 @@ def _status() -> None:
     print(json.dumps({
         **store.stats(),
         "home": str(cfg.home), "inbox": str(cfg.inbox),
-        "inbox_pdfs": len(list(cfg.inbox.glob("*.pdf"))),
-        "failed_pdfs": len(list(cfg.failed.glob("*.pdf"))),
+        "inbox_docs": len(list_documents(cfg.inbox)),
+        "failed_docs": len(list_documents(cfg.failed)),
         "embed_model": cfg.embed_model if cfg.embeddings_enabled else None,
     }, indent=2, ensure_ascii=False))
 
@@ -54,7 +82,7 @@ def _status() -> None:
 def _reindex(yes: bool) -> None:
     """Vacía la base de datos y devuelve processed/*.pdf a inbox/ (p. ej. tras cambiar de modelo)."""
     cfg = load_config()
-    files = sorted(cfg.processed.glob("*.pdf"))
+    files = [f for f in sorted(cfg.processed.iterdir()) if f.suffix.lower() in (".pdf", ".txt", ".md")]
     print(f"Se vaciará el índice y se moverán {len(files)} PDF(s) de processed/ a inbox/.")
     if not yes:
         print("Añade --yes para confirmar (detén antes el servicio: systemctl --user stop rag-mcp).")

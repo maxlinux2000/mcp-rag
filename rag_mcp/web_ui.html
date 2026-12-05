@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RAG · Biblioteca</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--fg:#1c2128;--mut:#6a737d;--line:#e1e4e8;--acc:#2563eb;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1318;--card:#171c23;--fg:#e6e9ee;--mut:#8b95a1;--line:#2a313b;--acc:#5b9dff;--ok:#34d27a;--warn:#f0a53a;--bad:#ff6b6b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+header.top{display:flex;flex-wrap:wrap;gap:.6rem 1.2rem;align-items:baseline;padding:.9rem 1.2rem;border-bottom:1px solid var(--line);background:var(--card)}
+header.top h1{margin:0;font-size:1.1rem}.chips{display:flex;flex-wrap:wrap;gap:.4rem;color:var(--mut);font-size:12px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:.1rem .6rem}
+main{max-width:1100px;margin:0 auto;padding:1rem;display:grid;gap:1rem}
+section.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem}
+h2{margin:0 0 .7rem;font-size:1rem;display:flex;align-items:center;gap:.5rem}h2 .n{font-weight:400;color:var(--mut);font-size:12px}
+button,.btn{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:6px;padding:.25rem .7rem}
+button:hover:not(:disabled){border-color:var(--acc)}button:disabled{opacity:.45;cursor:not-allowed}
+button.del{color:var(--bad)}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:1.1rem;text-align:center;color:var(--mut)}
+.drop.over{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.drop input{display:none}.up{display:grid;grid-template-columns:1fr 120px 60px;gap:.6rem;align-items:center;margin-top:.5rem;font-size:13px}
+progress{width:100%;height:8px}.err{color:var(--bad)}
+.search{display:flex;gap:.5rem}.search input{flex:1;font:inherit;padding:.5rem .7rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+.aviso{margin:.7rem 0 0;padding:.5rem .7rem;border-left:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent);font-size:13px}
+.hits{display:grid;gap:.6rem;margin-top:.8rem}
+.hit{border:1px solid var(--line);border-radius:8px;padding:.7rem .85rem;cursor:pointer;user-select:text}
+.hit:hover,.hit:focus{border-color:var(--acc);outline:none}.hit .hd{display:flex;flex-wrap:wrap;gap:.4rem .7rem;align-items:center}
+.hit .fn{font-weight:600}.hit .pv{margin:.4rem 0 .2rem}.hit .ft{display:flex;gap:.8rem;color:var(--mut);font-size:12px;align-items:center}
+.badge{font-size:11px;border-radius:999px;padding:.05rem .55rem;border:1px solid currentColor;white-space:nowrap}
+.alta{color:var(--ok)}.media{color:var(--warn)}.baja{color:var(--bad)}.waiting{color:var(--mut)}.processing{color:var(--acc)}.retrying{color:var(--warn)}
+.kind{font-size:11px;text-transform:uppercase;color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 .3rem}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.4rem .5rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mut);font-size:12px}td.r{text-align:right;white-space:nowrap}.mut{color:var(--mut)}.empty{color:var(--mut);padding:.4rem 0}
+pre.log{margin:.4rem 0 0;padding:.6rem;background:var(--bg);border:1px solid var(--line);border-radius:6px;max-height:260px;overflow:auto;white-space:pre-wrap;font-size:12px}
+.spin{display:inline-block;width:.7em;height:.7em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:s 1s linear infinite;vertical-align:-1px;margin-right:.3rem}
+@keyframes s{to{transform:rotate(360deg)}}
+.grow{flex:1}.acts{display:flex;gap:.4rem;justify-content:flex-end;flex-wrap:wrap}
+button.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+.modal-bg{position:fixed;inset:0;background:#0009;display:grid;place-items:center;z-index:20;padding:1rem}
+.modal{background:var(--card);border:1px solid var(--line);border-radius:12px;max-width:540px;width:100%;padding:1.2rem 1.3rem;box-shadow:0 10px 40px #0006}
+.modal h3{margin:0 0 .6rem;font-size:1.05rem}.modal.danger h3{color:var(--bad)}
+.modal p{margin:.4rem 0}.modal ul{margin:.4rem 0 .6rem 1.1rem;padding:0}.modal li{margin:.2rem 0}
+.modal .typed{width:100%;margin:.4rem 0;font:inherit;padding:.45rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+.modal .btns{display:flex;gap:.5rem;justify-content:flex-end;margin-top:.9rem}
+.toast{position:fixed;right:1rem;bottom:1rem;background:var(--fg);color:var(--bg);padding:.5rem .9rem;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}.toast.on{opacity:.95}
+</style>
+</head>
+<body>
+<header class="top"><h1>RAG · Biblioteca</h1><div class="chips" id="chips"></div></header>
+<main>
+  <section class="card">
+    <h2>Subir documentos <span class="n">PDF, TXT, MD</span></h2>
+    <label class="drop" id="drop">Arrastra aquí los ficheros o <u>haz clic para elegirlos</u>
+      <input type="file" id="file" multiple accept=".pdf,.txt,.md"></label>
+    <div id="uploads"></div>
+  </section>
+
+  <section class="card">
+    <h2>Buscar</h2>
+    <form class="search" id="sform"><input id="q" placeholder="palabras clave… (p. ej. inmovilizar pierna)" autocomplete="off">
+      <button class="pri" type="submit">Buscar</button></form>
+    <div id="aviso"></div><div class="hits" id="hits"></div>
+  </section>
+
+  <section class="card"><h2>Inbox <span class="n" id="n-inbox"></span></h2><div id="inbox"></div></section>
+  <section class="card"><h2>Processed <span class="n" id="n-processed"></span><span class="grow"></span>
+    <button id="b-all" title="Quita todos los documentos del índice y los vuelve a procesar">Re-procesar todo</button>
+    <button id="b-reset" class="del" title="Vacía el índice de búsqueda (los ficheros se conservan)">Resetear base de datos</button></h2>
+    <div id="processed"></div></section>
+  <section class="card"><h2>Failed <span class="n" id="n-failed"></span></h2><div id="failed"></div></section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, ""); else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return e;
+}
+const fmtSize = (n) => n == null ? "" : n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(1) + " MB";
+let toastT; function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 3500); }
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { "X-RAG-UI": "1", ...(opts.headers || {}) } });
+  if (!r.ok) { let m = r.statusText; try { m = (await r.json()).error || m; } catch (_) {} throw new Error(m); }
+  return r;
+}
+async function del(url, what, warn) {
+  if (!confirm(`¿Borrar ${what}?${warn ? "\n\n" + warn : ""}`)) return;
+  try { await api(url, { method: "DELETE" }); toast("Borrado: " + what); } catch (e) { toast("No se pudo borrar: " + e.message); }
+  refresh(true);
+}
+
+/* ------------------------------ estado ------------------------------ */
+let last = "", openLogs = {};
+function table(cols, rows) {
+  return el("table", {}, el("thead", {}, el("tr", {}, cols.map((c) => el("th", {}, c)))), el("tbody", {}, rows));
+}
+let lastData = null;
+function render(d) {
+  lastData = d;
+  $("b-all").disabled = !d.processed.some((f) => !(f.orphan && /\.duplicado-/.test(f.name)) && !f.missing);
+  $("b-reset").disabled = d.stats.documents === 0;
+  $("chips").replaceChildren(
+    el("span", { class: "chip" }, `${d.stats.documents} documentos · ${d.stats.chunks} fragmentos`),
+    el("span", { class: "chip" }, "embeddings: " + (d.search.embeddings || "off")),
+    el("span", { class: "chip" }, "reranker: " + (d.search.reranker.startsWith("http") ? "on" : d.search.reranker)));
+
+  $("n-inbox").textContent = d.inbox.length ? `(${d.inbox.length})` : "";
+  $("inbox").replaceChildren(!d.inbox.length ? el("div", { class: "empty" }, "Vacío.") :
+    table(["Fichero", "Tamaño", "Estado", ""], d.inbox.map((f) => el("tr", {},
+      el("td", {}, el("span", { class: "kind" }, f.kind), " ", f.name), el("td", { class: "mut" }, fmtSize(f.size)),
+      el("td", {}, el("span", { class: "badge " + f.state }, f.state === "processing" ? el("span", { class: "spin" }) : null, f.state)),
+      el("td", { class: "r" }, el("button", { class: "del", disabled: f.state === "processing",
+        title: f.state === "processing" ? "Se está procesando" : "", onclick: () => del("/api/inbox/" + encodeURIComponent(f.name), f.name) }, "Delete"))))));
+
+  $("n-processed").textContent = d.processed.length ? `(${d.processed.length})` : "";
+  $("processed").replaceChildren(!d.processed.length ? el("div", { class: "empty" }, "Aún no hay documentos indexados.") :
+    table(["Fichero", "Páginas", "Fragmentos", "Idiomas", "Añadido", ""], d.processed.map((f) => el("tr", {},
+      el("td", {}, el("span", { class: "kind" }, f.kind), " ",
+        f.doc_id && !f.missing ? el("a", { href: f.kind === "pdf" ? "/files/" + f.doc_id : "/view/" + f.doc_id, target: "_blank", rel: "noopener" }, f.name) : f.name,
+        f.orphan ? el("span", { class: "mut" }, "  (sin índice)") : null, f.missing ? el("span", { class: "err" }, "  (falta el fichero)") : null),
+      el("td", { class: "mut" }, f.pages ?? ""), el("td", { class: "mut" }, f.chunks ?? ""),
+      el("td", { class: "mut" }, (f.languages || []).join(", ")), el("td", { class: "mut" }, (f.added_at || "").replace("T", " ")),
+      el("td", { class: "r" }, el("div", { class: "acts" },
+        el("button", { disabled: !!f.missing, title: f.missing ? "Falta el fichero original" : "Volver a procesar este documento", onclick: () => reprocessOne(f) }, "Re-procesar"),
+        el("button", { class: "del", onclick: () => f.doc_id
+          ? del("/api/processed/" + f.doc_id, f.name, "También se elimina del índice de búsqueda.")
+          : del("/api/processed-file/" + encodeURIComponent(f.stored_name), f.name) }, "Delete")))))));
+
+  const nf = d.failed.length + d.orphan_logs.length;
+  $("n-failed").textContent = nf ? `(${nf})` : "";
+  const logRow = (logName, size, owner) => [
+    el("div", { class: "mut" }, "log ", logName, " · ", fmtSize(size), " ",
+      el("button", { onclick: () => toggleLog(logName) }, openLogs[logName] != null ? "Ocultar" : "Ver"), " ",
+      el("button", { class: "del", onclick: () => del("/api/failed-log/" + encodeURIComponent(logName), logName) }, "Delete log")),
+    openLogs[logName] != null ? el("pre", { class: "log" }, openLogs[logName]) : null];
+  const rows = d.failed.map((f) => el("tr", {},
+    el("td", {}, el("span", { class: "kind" }, f.kind), " ", f.name, f.log ? logRow(f.log, f.log_size) : el("div", { class: "mut" }, "sin log")),
+    el("td", { class: "mut" }, fmtSize(f.size)),
+    el("td", { class: "r" }, el("div", { class: "acts" },
+      el("button", { title: "Devuelve el fichero a Inbox para intentarlo de nuevo (borra su log)", onclick: () => retryFailed(f) }, "Reintentar"),
+      el("button", { class: "del", onclick: () => del("/api/failed/" + encodeURIComponent(f.name), f.name) }, "Delete")))));
+  d.orphan_logs.forEach((l) => rows.push(el("tr", {}, el("td", {}, el("span", { class: "mut" }, "(fichero ya borrado) "), logRow(l.name, l.size)), el("td", {}), el("td", {}))));
+  $("failed").replaceChildren(!rows.length ? el("div", { class: "empty" }, "Nada fallido.") : table(["Fichero y log", "Tamaño", ""], rows));
+}
+async function toggleLog(name) {
+  if (openLogs[name] != null) { delete openLogs[name]; } else {
+    try { openLogs[name] = await (await api("/api/failed-log/" + encodeURIComponent(name))).text(); } catch (e) { toast(e.message); return; }
+  }
+  last = ""; refresh(true);
+}
+async function refresh(force) {
+  if (!force && document.hidden) return;
+  try {
+    const txt = await (await api("/api/status")).text();
+    const key = txt + JSON.stringify(Object.keys(openLogs));
+    if (key !== last) { last = key; render(JSON.parse(txt)); }
+  } catch (e) { $("chips").replaceChildren(el("span", { class: "chip err" }, "sin conexión con el servidor")); last = ""; }
+}
+
+/* ------------------------- avisos y mantenimiento ------------------------- */
+function ask({ title, paras = [], bullets = [], confirmLabel, danger = false, requireText = null }) {
+  return new Promise((resolve) => {
+    const typed = requireText ? el("input", { class: "typed", placeholder: `Escribe ${requireText} para confirmar`, autocomplete: "off", "aria-label": "Confirmación" }) : null;
+    const ok = el("button", { class: danger ? "pri danger" : "pri" }, confirmLabel);
+    const cancel = el("button", {}, "Cancelar");
+    ok.disabled = !!requireText;
+    const bg = el("div", { class: "modal-bg" }, el("div", { class: "modal" + (danger ? " danger" : ""), role: "dialog", "aria-modal": "true", "aria-label": title },
+      el("h3", {}, (danger ? "⚠ " : "") + title), paras.map((t) => el("p", {}, t)),
+      bullets.length ? el("ul", {}, bullets.map((t) => el("li", {}, t))) : null, typed,
+      el("div", { class: "btns" }, cancel, ok)));
+    const onKey = (e) => { if (e.key === "Escape") close(false); };
+    const close = (v) => { document.removeEventListener("keydown", onKey); bg.remove(); resolve(v); };
+    cancel.addEventListener("click", () => close(false));
+    ok.addEventListener("click", () => { if (!ok.disabled) close(true); });
+    bg.addEventListener("mousedown", (e) => { if (e.target === bg) close(false); });
+    if (typed) typed.addEventListener("input", () => { ok.disabled = typed.value.trim() !== requireText; });
+    document.addEventListener("keydown", onKey);
+    document.body.append(bg); (typed || cancel).focus();
+  });
+}
+async function post(url, body) {
+  return (await api(url, { method: "POST", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined })).json();
+}
+async function reprocessOne(f) {
+  const go = await ask({
+    title: `Re-procesar «${f.name}»`, confirmLabel: "Re-procesar",
+    paras: ["El documento se quitará del índice y se procesará de nuevo desde cero (extracción, OCR si procede y embeddings)."],
+    bullets: ["Mientras tanto no aparecerá en las búsquedas.", "Puede tardar varios minutos si es grande o está escaneado.",
+              "Si el servidor de embeddings no responde, quedará en Inbox como «retrying» hasta que vuelva."] });
+  if (!go) return;
+  try { await post(f.doc_id ? "/api/reprocess/" + f.doc_id : "/api/reprocess-file/" + encodeURIComponent(f.stored_name)); toast("En cola: " + f.name); }
+  catch (e) { toast("No se pudo re-procesar: " + e.message); }
+  refresh(true);
+}
+async function reprocessAll() {
+  const n = lastData ? lastData.processed.filter((f) => !f.missing && !(f.orphan && /\.duplicado-/.test(f.name))).length : 0;
+  const go = await ask({
+    title: `Re-procesar todo (${n} ficheros)`, confirmLabel: "Re-procesar todo", danger: true,
+    paras: ["Se quitarán del índice TODOS los documentos y se volverán a procesar uno a uno."],
+    bullets: ["Hasta que termine, el buscador y el MCP devolverán resultados incompletos.",
+              "Puede tardar mucho (OCR, embeddings, resúmenes).",
+              "Útil tras cambiar el modelo de embeddings o los parámetros de troceado.",
+              "Los documentos con el original ausente no se pueden re-procesar y se omiten."] });
+  if (!go) return;
+  try {
+    const r = await post("/api/reprocess-all");
+    toast(`En cola: ${r.queued}` + (r.skipped.length ? ` · omitidos: ${r.skipped.length}` : ""));
+  } catch (e) { toast("No se pudo: " + e.message); }
+  refresh(true);
+}
+async function resetDb() {
+  const st = lastData ? lastData.stats : { documents: 0, chunks: 0 };
+  const go = await ask({
+    title: "Resetear la base de datos", confirmLabel: "Resetear base de datos", danger: true, requireText: "RESETEAR",
+    paras: [`Se eliminará TODO el índice de búsqueda: ${st.documents} documentos y ${st.chunks} fragmentos con sus vectores. Esta acción no se puede deshacer.`],
+    bullets: ["Los ficheros originales NO se borran: quedarán en Processed como «sin índice».",
+              "Mientras no los re-proceses, el buscador y el MCP no devolverán nada.",
+              "Para reconstruir el índice usa «Re-procesar todo» o «Re-procesar» en cada fichero.",
+              "No se puede resetear mientras se procesa un documento."] });
+  if (!go) return;
+  try { const r = await post("/api/reset-db", { confirm: "RESETEAR" }); toast(`Índice reseteado: ${r.removed_documents} documentos`); }
+  catch (e) { toast("No se pudo resetear: " + e.message); }
+  refresh(true);
+}
+async function retryFailed(f) {
+  try { await post("/api/failed-retry/" + encodeURIComponent(f.name)); toast("De vuelta en Inbox: " + f.name); }
+  catch (e) { toast("No se pudo reintentar: " + e.message); }
+  refresh(true);
+}
+$("b-all").addEventListener("click", reprocessAll);
+$("b-reset").addEventListener("click", resetDb);
+
+/* ------------------------------ subida ------------------------------ */
+const EXT = [".pdf", ".txt", ".md"];
+function upload(file) {
+  const row = el("div", { class: "up" }), bar = el("progress", { max: 100, value: 0 }), msg = el("span", { class: "mut" }, "0%");
+  row.append(el("span", {}, file.name), bar, msg); $("uploads").append(row);
+  if (!EXT.some((x) => file.name.toLowerCase().endsWith(x))) { msg.className = "err"; msg.textContent = "tipo no admitido"; bar.remove(); return; }
+  const x = new XMLHttpRequest();
+  x.open("PUT", "/api/upload?name=" + encodeURIComponent(file.name)); x.setRequestHeader("X-RAG-UI", "1");
+  x.upload.onprogress = (e) => { if (e.lengthComputable) { const p = Math.round(e.loaded / e.total * 100); bar.value = p; msg.textContent = p + "%"; } };
+  x.onload = () => {
+    if (x.status === 200) { bar.value = 100; msg.textContent = "listo"; setTimeout(() => row.remove(), 2500); refresh(true); }
+    else { let m = x.statusText; try { m = JSON.parse(x.responseText).error; } catch (_) {} msg.className = "err"; msg.textContent = m; bar.remove(); }
+  };
+  x.onerror = () => { msg.className = "err"; msg.textContent = "error de red"; };
+  x.send(file);
+}
+const drop = $("drop");
+$("file").addEventListener("change", (e) => { [...e.target.files].forEach(upload); e.target.value = ""; });
+["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => [...e.dataTransfer.files].forEach(upload));
+
+/* ------------------------------ búsqueda ------------------------------ */
+function openHit(h) { if (h.open_url) window.open(h.open_url, "_blank", "noopener"); else toast("El original ya no está disponible"); }
+$("sform").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const q = $("q").value.trim(); if (!q) return;
+  $("hits").replaceChildren(el("div", { class: "empty" }, "Buscando…")); $("aviso").replaceChildren();
+  try {
+    const d = await (await api("/api/search?k=10&q=" + encodeURIComponent(q))).json();
+    if (d.aviso) $("aviso").replaceChildren(el("div", { class: "aviso" }, d.aviso));
+    $("hits").replaceChildren(...(d.hits.length ? d.hits.map((h) => {
+      const box = el("div", { class: "hit", tabindex: 0, role: "button", title: "Doble clic para abrir el original",
+        ondblclick: () => openHit(h), onkeydown: (e) => { if (e.key === "Enter") openHit(h); } },
+        el("div", { class: "hd" }, el("span", { class: "kind" }, h.kind), el("span", { class: "fn" }, h.filename),
+          el("span", { class: "mut" }, h.where, h.section ? " · " + h.section : ""),
+          el("span", { class: "badge " + h.confidence, title: "Confianza heurística del RAG en este fragmento" }, "confianza " + h.confidence)),
+        el("div", { class: "pv" }, h.preview),
+        el("div", { class: "ft" }, el("span", {}, h.match.replace("_", " ")),
+          h.semantic_similarity != null ? el("span", {}, "sim " + h.semantic_similarity.toFixed(2)) : null,
+          h.rerank_relevance != null ? el("span", {}, "rerank " + h.rerank_relevance.toFixed(2)) : null,
+          el("span", {}, "doble clic para abrir el original")));
+      return box;
+    }) : [el("div", { class: "empty" }, "Sin resultados.")]));
+  } catch (e) { $("hits").replaceChildren(el("div", { class: "err" }, "Error: " + e.message)); }
+});
+
+refresh(true); setInterval(refresh, 2000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(true); });
+</script>
+</body>
+</html>

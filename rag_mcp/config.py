@@ -32,6 +32,10 @@ class Config:
     rerank_model: str
     rerank_pool: int          # candidatos que se envían al reranker
     rerank_note: str          # motivo por el que el reranker está desactivado (lo escribe install.sh)
+    web_enabled: bool         # interfaz web (subida, estado, buscador)
+    web_host: str
+    web_port: int
+    web_max_mb: int          # tamaño máximo de un fichero subido
     rerank_min: float         # relevancia (0-1, sigmoide) mínima del mejor resultado para dar confianza
     extra_instructions: str   # texto de dominio que se añade a las instrucciones del servidor MCP
     summary_url: str          # endpoint /v1/chat/completions (OpenAI-compatible) para resumen/temas; vacío = extractivo
@@ -101,6 +105,10 @@ def load_config() -> Config:
         rerank_pool=int(e("RAG_RERANK_POOL", "60")),
         rerank_min=float(e("RAG_RERANK_MIN", "0.5")),
         rerank_note=e("RAG_RERANK_NOTE", "").strip(),
+        web_enabled=e("RAG_WEB", "1").lower() not in ("0", "false", "no", "off"),
+        web_host=e("RAG_WEB_HOST", "127.0.0.1"),
+        web_port=int(e("RAG_WEB_PORT", "10010")),
+        web_max_mb=int(e("RAG_WEB_MAX_MB", "200")),
         extra_instructions=_extra_instructions(),
         summary_url=e("RAG_SUMMARY_URL", "").strip(),
         summary_model=e("RAG_SUMMARY_MODEL", ""),

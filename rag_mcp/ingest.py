@@ -23,11 +23,13 @@ from .config import Config
 from .db import Store
 from .embed import Embedder, EmbeddingUnavailable
 from .pdftext import chunk_pages, needs_ocr, read_pdf
+from .textdoc import chunk_text, read_text_file, total_pages
 from .textproc import stems_for_index
 
 log = logging.getLogger("rag_mcp.ingest")
 DetectorFactory.seed = 0
 
+ALLOWED_EXT = (".pdf", ".txt", ".md")
 DEFER_SECONDS = 90  # reintento cuando el servidor de embeddings no está disponible
 
 
@@ -77,7 +79,14 @@ def unique_dest(directory: Path, name: str) -> Path:
 
 def is_candidate(path: Path) -> bool:
     n = path.name
-    return path.suffix.lower() == ".pdf" and not n.startswith((".", "~")) and path.is_file()
+    return path.suffix.lower() in ALLOWED_EXT and not n.startswith((".", "~")) and path.is_file()
+
+
+def list_documents(directory: Path) -> list[Path]:
+    """Ficheros pdf/txt/md visibles de una carpeta (sin temporales ni ocultos), ordenados por nombre."""
+    return sorted((p for p in directory.iterdir() if is_candidate(p)), key=lambda p: p.name.lower())
+
+
 
 
 # --------------------------------------------------------------------------
@@ -198,6 +207,8 @@ class Ingestor:
                 self.submit(p)
 
     def start(self) -> None:
+        threading.Thread(target=lambda: backfill_stored_names(self.store, self.cfg.processed),
+                         name="backfill", daemon=True).start()
         threading.Thread(target=self._worker, name="ingest-worker", daemon=True).start()
         threading.Thread(target=self._rescanner, name="ingest-rescan", daemon=True).start()
         handler = _Handler(self)
@@ -217,7 +228,7 @@ class Ingestor:
                 log.exception("error en el reescaneo")
 
     def status(self) -> dict:
-        failed = sorted(p.name for p in self.cfg.failed.glob("*.pdf"))
+        failed = [p.name for p in list_documents(self.cfg.failed)]
         return {
             "queue_length": self.q.qsize(),
             "processing": self.current,
@@ -253,7 +264,7 @@ class Ingestor:
         dest = unique_dest(self.cfg.failed, path.name)
         try:
             shutil.move(str(path), dest)
-            dest.with_suffix(".log").write_text(
+            Path(str(dest) + ".log").write_text(
                 f"{time.strftime('%F %T')}\n{exc}\n\n{traceback.format_exc()}", encoding="utf-8"
             )
         except OSError:
@@ -265,31 +276,44 @@ class Ingestor:
             if not path.exists():
                 return
             raise IngestError("el fichero no terminó de copiarse a tiempo")
-        with open(path, "rb") as f:
-            if b"%PDF" not in f.read(1024):
-                raise IngestError("no parece un PDF")
+        kind = path.suffix.lower().lstrip(".")           # pdf | txt | md
+        if kind == "pdf":
+            with open(path, "rb") as f:
+                if b"%PDF" not in f.read(1024):
+                    raise IngestError("no parece un PDF")
         doc_id = sha256_file(path)[:16]
         if self.store.has_doc(doc_id):
-            dest = unique_dest(self.cfg.processed, f"{path.stem}.duplicado-{doc_id[:6]}.pdf")
+            dest = unique_dest(self.cfg.processed, f"{path.stem}.duplicado-{doc_id[:6]}{path.suffix.lower()}")
             shutil.move(str(path), dest)
             log.info("%s ya estaba indexado (doc_id %s)", path.name, doc_id)
             return
 
         t0 = time.time()
-        pages, toc, meta = read_pdf(path)
-        used_ocr = False
-        if needs_ocr(pages) and self.cfg.ocr:
-            ocr_path = ocr_pdf(path, self.cfg, doc_id)
-            if ocr_path:
-                try:
-                    pages, toc2, _ = read_pdf(ocr_path)
-                    toc = toc or toc2
-                    used_ocr = True
-                finally:
-                    ocr_path.unlink(missing_ok=True)
-        chunks = chunk_pages(pages, toc, self.cfg)
-        if not chunks:
-            raise IngestError("no se pudo extraer texto (¿escaneado sin OCR disponible?)")
+        used_ocr, toc, meta = False, [], {}
+        if kind == "pdf":
+            pages, toc, meta = read_pdf(path)
+            if needs_ocr(pages) and self.cfg.ocr:
+                ocr_path = ocr_pdf(path, self.cfg, doc_id)
+                if ocr_path:
+                    try:
+                        pages, toc2, _ = read_pdf(ocr_path)
+                        toc = toc or toc2
+                        used_ocr = True
+                    finally:
+                        ocr_path.unlink(missing_ok=True)
+            chunks = chunk_pages(pages, toc, self.cfg)
+            n_pages = len(pages)
+            if not chunks:
+                raise IngestError("no se pudo extraer texto (¿escaneado sin OCR disponible?)")
+        else:
+            try:
+                text = read_text_file(path)
+            except ValueError as exc:
+                raise IngestError(str(exc)) from exc
+            chunks = chunk_text(text, self.cfg, markdown=(kind == "md"))
+            n_pages = total_pages(text)
+            if not chunks:
+                raise IngestError("el fichero está vacío")
 
         # idioma por fragmento y por documento
         doc_lang_guess = detect_language(" ".join(c["text"] for c in chunks[:12]))
@@ -306,7 +330,7 @@ class Ingestor:
         full = "\n".join(c["text"] for c in chunks)
         title = (meta.get("title") or "").strip()
         if len(title) < 4:
-            title = chunks[0]["text"].split("\n")[0][:120].strip() or path.stem
+            title = re.sub(r"^#+\s*", "", chunks[0]["text"].split("\n")[0])[:120].strip() or path.stem
 
         # embeddings (si fallan de forma temporal, el PDF se queda en inbox y se reintenta).
         # Se embebe «título — sección» + texto para que un fragmento sin contexto propio se ubique
@@ -328,22 +352,55 @@ class Ingestor:
             summary, topics = summ
         else:
             summary = full[:350].replace("\n", " ").strip() + ("…" if len(full) > 350 else "")
-            topics = [t for _, t in toc][:12] or keywords(full)
+            topics = ([t for _, t in toc][:12]
+                      or list(dict.fromkeys(c["section"] for c in chunks if c["section"]))[:12]
+                      or keywords(full))
         if not topics:
             topics = keywords(full)
 
+        dest = unique_dest(self.cfg.processed, path.name)
         self.store.add_document(
             {
                 "doc_id": doc_id, "filename": path.name, "title": title, "language": language,
-                "languages": languages, "pages": len(pages), "summary": summary, "topics": topics,
+                "languages": languages, "pages": n_pages, "summary": summary, "topics": topics,
                 "ocr": used_ocr, "embed_model": self.embedder.model if self.embedder.enabled else "",
-                "size_bytes": path.stat().st_size,
+                "size_bytes": path.stat().st_size, "stored_name": dest.name, "kind": kind,
             },
             chunks,
         )
-        shutil.move(str(path), unique_dest(self.cfg.processed, path.name))
+        try:
+            shutil.move(str(path), dest)
+        except OSError:
+            self.store.delete_document(doc_id)     # sin fichero en processed/ no debe quedar en el índice
+            raise
         log.info("indexado %s: %d págs, %d fragmentos, idiomas=%s, ocr=%s (%.1fs)",
-                 path.name, len(pages), len(chunks), languages, used_ocr, time.time() - t0)
+                 path.name, n_pages, len(chunks), languages, used_ocr, time.time() - t0)
+
+
+def backfill_stored_names(store: Store, processed: Path) -> None:
+    """Documentos indexados antes de existir `stored_name`: localiza su fichero en processed/ por tamaño + hash."""
+    pend = store.conn().execute(
+        "SELECT doc_id, filename, size_bytes FROM docs WHERE stored_name IS NULL").fetchall()
+    if not pend or not processed.is_dir():
+        return
+    by_size: dict[int, list] = {}
+    for r in pend:
+        by_size.setdefault(r["size_bytes"], []).append(r)
+    done: set[str] = set()
+    files = [p for p in sorted(processed.iterdir(), key=lambda p: p.name)
+             if p.is_file() and p.suffix.lower() in ALLOWED_EXT and ".duplicado-" not in p.name]
+    for p in files:
+        rows = by_size.get(p.stat().st_size)
+        if not rows:
+            continue
+        h = sha256_file(p)[:16]
+        for r in rows:
+            if r["doc_id"] == h and h not in done:
+                store.set_stored_name(h, p.name, p.suffix.lower().lstrip("."))
+                done.add(h)
+    left = [r["filename"] for r in pend if r["doc_id"] not in done]
+    log.info("stored_name: %d documentos reconciliados%s", len(done),
+             f"; sin fichero en processed/: {left[:5]}" if left else "")
 
 
 class _Handler(FileSystemEventHandler):
@@ -352,7 +409,7 @@ class _Handler(FileSystemEventHandler):
 
     def _maybe(self, p: str) -> None:
         path = Path(p)
-        if path.suffix.lower() == ".pdf" and not path.name.startswith((".", "~")):
+        if path.suffix.lower() in ALLOWED_EXT and not path.name.startswith((".", "~")):
             self.ing.submit(path)
 
     def on_created(self, event):
