@@ -1,9 +1,31 @@
 """Configuración: todo se controla con variables de entorno (RAG_*)."""
 from __future__ import annotations
 
+import json
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+
+MCP_HOST = "127.0.0.1"        # fijo: no va en mcp.json para no exponer el servidor por error
+MCP_DEFAULT_PORT = 10007
+
+
+def load_mcp_port(path: Path, default: int = MCP_DEFAULT_PORT) -> int:
+    """Puerto del servidor MCP: única fuente = campo `port` de mcp.json (1024-65535).
+    Si falta o no es válido se usa el puerto por defecto y se avisa por stderr."""
+    try:
+        port = int(json.loads(path.read_text(encoding="utf-8"))["port"])
+        if 1024 <= port <= 65535:
+            return port
+        reason = f"puerto {port} fuera del rango 1024-65535"
+    except FileNotFoundError:
+        reason = "no existe (¿falta ejecutar install.sh?)"
+    except Exception as exc:
+        reason = f"no se pudo leer el puerto ({type(exc).__name__}: {exc})"
+    print(f"rag-mcp: {path}: {reason}; se usa el puerto por defecto {default}", file=sys.stderr)
+    return default
 
 
 def _path(name: str, default: Path) -> Path:
@@ -20,6 +42,7 @@ class Config:
     db_path: Path
     host: str
     port: int
+    mcp_json: Path            # descriptor del servidor: de aquí sale el puerto
     embed_url: str            # endpoint de embeddings (OpenAI-compatible /v1/embeddings, u Ollama /api/embed)
     embed_model: str          # "" o "none" => solo búsqueda por palabras clave (BM25)
     embed_doc_prefix: str     # p. ej. "passage: " para multilingual-e5
@@ -83,6 +106,7 @@ def load_config() -> Config:
     data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
     home = _path("RAG_HOME", data_home / "rag-mcp")
     e = os.environ.get
+    mcp_json = _path("RAG_MCP_JSON", home / "mcp.json")
     return Config(
         home=home,
         inbox=_path("RAG_INBOX", home / "inbox"),
@@ -90,8 +114,9 @@ def load_config() -> Config:
         failed=_path("RAG_FAILED", home / "failed"),
         tmp=home / "tmp",
         db_path=_path("RAG_DB", home / "db" / "rag.sqlite3"),
-        host=e("RAG_HOST", "127.0.0.1"),
-        port=int(e("RAG_PORT", "10007")),
+        host=MCP_HOST,
+        port=load_mcp_port(mcp_json),
+        mcp_json=mcp_json,
         embed_url=_embed_url(),
         embed_model=e("RAG_EMBED_MODEL", "bge-m3"),
         embed_doc_prefix=e("RAG_EMBED_DOC_PREFIX", ""),

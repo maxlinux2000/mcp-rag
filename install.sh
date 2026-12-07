@@ -31,7 +31,11 @@ EMBED_FILE="bge-m3-Q8_0.gguf"
 RERANK_DIR="$MODELS_DIR/bge-reranker-v2-m3"
 RERANK_FILE="bge-reranker-v2-m3-Q8_0.gguf"
 
-PORT="${RAG_PORT:-10007}"
+# Puerto del MCP: su única fuente es mcp.json (se lee más abajo). RAG_PORT solo sirve como valor inicial
+# al crear un mcp.json nuevo; si el fichero ya existe se respeta lo que tenga.
+DEFAULT_MCP_PORT="${RAG_PORT:-10007}"
+MCP_JSON="$MCP_DIR/mcp.json"
+PORT="$DEFAULT_MCP_PORT"
 EMBED_PORT="${EMBED_PORT:-10008}"
 RERANK_PORT="${RERANK_PORT:-10009}"
 
@@ -301,6 +305,76 @@ else
     info "Reranker desactivado: no se descarga su modelo (~640 MB)"
 fi
 
+# ----------------------------------------------------------------- mcp.json
+# Descriptor del servidor para la GUI y para los scripts: $IA_HOME/MCP/rag/mcp.json
+# Campos editables: port (1024-65535) y enabled. url y auth los recalcula este instalador.
+# El host es siempre 127.0.0.1 y NO va en el JSON (para no exponer el servidor por error).
+MCP_SCHEMA="${MCP_JSON_SCHEMA:-1}"                       # valor por defecto SOLO para ficheros nuevos (entero)
+MCP_TRANSPORT="${MCP_JSON_TRANSPORT:-streamable-http}"
+
+sync_mcp_json() {
+    MCP_JSON_PATH="$MCP_JSON" MCP_DEF_PORT="$DEFAULT_MCP_PORT" MCP_DEF_SCHEMA="$MCP_SCHEMA" \
+    MCP_DEF_TRANSPORT="$MCP_TRANSPORT" "$PYTHON" - <<'PY'
+import json, os, shutil, sys
+from pathlib import Path
+
+path = Path(os.environ["MCP_JSON_PATH"])
+def_port = int(os.environ["MCP_DEF_PORT"])
+if not 1024 <= def_port <= 65535:
+    print(f"!!  RAG_PORT={def_port} fuera de 1024-65535; se usa 10007", file=sys.stderr)
+    def_port = 10007
+
+schema = os.environ["MCP_DEF_SCHEMA"]
+defaults = {                                   # mismo orden que el resto de servidores (url y auth van al final)
+    "schema": int(schema) if schema.isdigit() else schema,
+    "name": "rag",
+    "display_name": "RAG",
+    "description": "Biblioteca local de documentos (PDF, TXT, MD): búsqueda híbrida multiidioma con citas",
+    "enabled": True,
+    "transport": os.environ["MCP_DEF_TRANSPORT"],
+    "port": def_port,
+    "path": "/mcp",
+}
+try:
+    cfg = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(cfg, dict):
+        raise ValueError("no es un objeto JSON")
+except FileNotFoundError:
+    cfg = {}
+except Exception as exc:                       # ilegible: se conserva copia y se regenera
+    shutil.copy2(path, path.with_suffix(".json.bak"))
+    print(f"!!  {path} ilegible ({exc}); copia en {path.name}.bak y se regenera con valores por defecto",
+          file=sys.stderr)
+    cfg = {}
+for key, val in defaults.items():              # solo se rellena lo que falta: lo del usuario se respeta
+    cfg.setdefault(key, val)
+if not (isinstance(cfg["path"], str) and cfg["path"].startswith("/")):
+    cfg["path"] = "/mcp"
+try:
+    port = int(cfg["port"])
+    if not 1024 <= port <= 65535:
+        raise ValueError
+except Exception:
+    print(f"!!  port inválido en {path.name} ({cfg.get('port')!r}); se usa {def_port}", file=sys.stderr)
+    port = def_port
+cfg["port"] = port
+cfg["url"] = f"http://127.0.0.1:{port}{cfg['path']}"       # derivado: se recalcula siempre
+cfg["auth"] = {"type": "none"}                              # el RAG no tiene token (solo loopback)
+tmp = path.with_suffix(".json.tmp")
+tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+tmp.replace(path)
+PY
+}
+
+read_mcp_port() {   # sin depender de jq; si falla o no es válido, el puerto por defecto
+    "$PYTHON" -c 'import json,sys; p=int(json.load(open(sys.argv[1]))["port"]); assert 1024<=p<=65535; print(p)' \
+        "$MCP_JSON" 2>/dev/null || echo "$DEFAULT_MCP_PORT"
+}
+
+sync_mcp_json
+PORT="$(read_mcp_port)"      # leído del mcp.json INSTALADO (nunca de uno de origen), ya sincronizado
+info "mcp.json: $MCP_JSON (puerto $PORT)"
+
 # ------------------------------------------------------------- configuración
 if [[ ! -f "$CONF_FILE" ]]; then
     cat > "$CONF_FILE" <<EOF
@@ -311,9 +385,9 @@ if [[ ! -f "$CONF_FILE" ]]; then
 # El bloque «gestionado» del final lo reescribe install.sh en cada ejecución (rutas, puertos y qué
 # servicios hay). Todo lo demás es tuyo: puedes descomentar y cambiar lo que sigue.
 
-# --- Servidor MCP: http://127.0.0.1:${PORT}/mcp (sin autenticación: déjalo en loopback) ---
-#RAG_HOST="127.0.0.1"
-#RAG_PORT="${PORT}"
+# --- Servidor MCP: http://127.0.0.1:<port>/mcp (sin autenticación; el host es siempre 127.0.0.1) ---
+# El puerto NO se configura aquí: su única fuente es $MCP_JSON (campo "port").
+# Para cambiarlo: edita ese fichero y vuelve a ejecutar ./install.sh (recalcula "url" y reinicia).
 # Orígenes web extra permitidos (extensiones de navegador y localhost ya lo están; "*" = todos)
 #RAG_ALLOWED_ORIGINS="https://mi-app.local:3000"
 
@@ -526,6 +600,7 @@ cat <<EOF
 
 Instalación completada
   MCP:        http://127.0.0.1:${PORT}/mcp
+  mcp.json:   $MCP_JSON   (puerto y enabled editables; luego, ./install.sh)
   Web:        ${WEB_PORT:+http://127.0.0.1:$WEB_PORT/}${WEB_PORT:-desactivada (--no-web)}
   Código/venv $MCP_DIR
   Inbox:      $MCP_DIR/inbox      (copia aquí tus PDF/TXT/MD, o súbelos desde la web)

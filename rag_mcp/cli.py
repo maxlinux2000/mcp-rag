@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import argparse
-import ipaddress
+import os
 import json
 import logging
 import shutil
@@ -47,12 +47,10 @@ def _serve() -> None:
     embedder = Embedder(cfg)
     ingestor = Ingestor(cfg, store, embedder)
 
-    try:
-        loopback = ipaddress.ip_address(cfg.host).is_loopback
-    except ValueError:
-        loopback = cfg.host == "localhost"
-    if not loopback:
-        logging.warning("¡RAG_HOST=%s no es loopback! El servidor MCP no tiene autenticación.", cfg.host)
+    for var in ("RAG_PORT", "RAG_HOST"):
+        if os.environ.get(var):
+            logging.warning("%s ya no se usa: el puerto del MCP se define en %s y el host es siempre %s",
+                            var, cfg.mcp_json, cfg.host)
 
     logging.info("rag-mcp %s | inbox=%s | embeddings=%s", __version__, cfg.inbox,
                  cfg.embed_model if embedder.enabled else "OFF (solo BM25)")
@@ -73,6 +71,7 @@ def _status() -> None:
     print(json.dumps({
         **store.stats(),
         "home": str(cfg.home), "inbox": str(cfg.inbox),
+        "mcp_url": f"http://{cfg.host}:{cfg.port}/mcp", "mcp_json": str(cfg.mcp_json),
         "inbox_docs": len(list_documents(cfg.inbox)),
         "failed_docs": len(list_documents(cfg.failed)),
         "embed_model": cfg.embed_model if cfg.embeddings_enabled else None,

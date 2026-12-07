@@ -50,6 +50,32 @@ Si falta `llama-server` o un modelo, rag-mcp se configura en modo solo-palabras-
     # OCR (opcional):
     sudo apt install ocrmypdf tesseract-ocr tesseract-ocr-spa tesseract-ocr-cat tesseract-ocr-eng
 
+## Puerto y descubrimiento (`mcp.json`)
+
+`~/IA/MCP/rag/mcp.json` es la **única fuente del puerto del MCP**: lo leen el servidor Python, los scripts de bash y
+la GUI; nadie lo tiene escrito a mano. Mismo formato que el resto de servidores de `~/IA/MCP/`:
+
+```json
+{ "schema": 1, "name": "rag", "display_name": "RAG", "description": "…", "enabled": true,
+  "transport": "streamable-http", "port": 10007, "path": "/mcp",
+  "url": "http://127.0.0.1:10007/mcp", "auth": { "type": "none" } }
+```
+
+- **Editable**: `port` (1024-65535) y `enabled`. **Lo genera el instalador**: `url` (se recalcula siempre a partir de
+  `port` y `path`) y `auth` (`none`: el RAG no tiene token). El host es **siempre `127.0.0.1`** y no va en el JSON.
+- **Cambiar el puerto** = editar `port` y volver a ejecutar `./install.sh` (recalcula `url` y reinicia el servicio).
+  El instalador **nunca pisa** lo que ya hay en el fichero (puerto, `enabled`, textos, campos propios); si está
+  ilegible guarda una copia `mcp.json.bak` y lo regenera; si el puerto no es válido avisa y usa 10007.
+- El servidor lee el puerto **al arrancar**; si el fichero falta o el valor no es válido usa 10007 y avisa por stderr.
+  `RAG_PORT` y `RAG_HOST` **ya no se usan** (si están definidos se avisa). `RAG_PORT` solo sirve como valor inicial
+  al crear un `mcp.json` nuevo. Ruta alternativa del descriptor: `RAG_MCP_JSON`.
+- Desde bash, sin `jq`: `python3 -c 'import json,sys; p=int(json.load(open(sys.argv[1]))["port"]); assert 1024<=p<=65535; print(p)' ~/IA/MCP/rag/mcp.json`.
+- **Contrato para la GUI**: buscar `~/IA/MCP/*/mcp.json`; ignorar los de `enabled: false` o `schema` desconocido;
+  registrar el servidor con `url` y `transport`; si `auth.type` fuese `bearer`, leer el token de `token_file`;
+  si no responde, marcarlo como no disponible y reintentar.
+- Si copias el `mcp.json` de otro servidor, **cambia `name` y `port`** (cada servidor necesita un puerto distinto).
+- El puerto de la **web** (10010+) y los de llama-server (10008/10009) no van aquí: están en `config.env`.
+
 ## Interfaz web
 
 `http://127.0.0.1:10010/` (el instalador elige el primer puerto libre desde 10010 y lo guarda en `config.env`;
@@ -109,8 +135,8 @@ Sin el CLI, por HTTP (el servidor es sin estado: no hace falta `initialize`):
          -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_knowledge","arguments":{"query":"inmovilizar pierna","top_k":3}}}' \
       | sed -n 's/^data: //p' | jq -r '.result.content[0].text | fromjson | .results[] | "\(.filename) p.\(.page): \(.text[0:200])"'
 
-Puertos: 10007 MCP · 10008 embeddings · 10009 reranker · 10010+ interfaz web.
-Cliente MCP: `http://127.0.0.1:10007/mcp` (Streamable HTTP, sin autenticación). Page Assist y otras
+Puertos por defecto: 10007 MCP (definido en `mcp.json`) · 10008 embeddings · 10009 reranker · 10010+ interfaz web.
+Cliente MCP: la `url` de `mcp.json` (por defecto `http://127.0.0.1:10007/mcp`) (Streamable HTTP, sin autenticación). Page Assist y otras
 extensiones de navegador están permitidas por defecto; para otros orígenes, `RAG_ALLOWED_ORIGINS`.
 
 ## Herramientas MCP
