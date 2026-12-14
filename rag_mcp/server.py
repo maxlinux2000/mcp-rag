@@ -11,6 +11,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import PlainTextResponse
 
+from . import i18n
 from .config import Config
 from .db import Store
 from .embed import Embedder
@@ -189,6 +190,12 @@ class LocalGuard:
                             h.get("host"), origin)
                 await PlainTextResponse("Forbidden", status_code=403)(scope, receive, send)
                 return
+            token = i18n.set_request_lang(i18n.from_headers(h))      # textos de las herramientas en el idioma de KASAII
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                i18n.set_request_lang(None)
+            return
         await self.app(scope, receive, send)
 
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import os
 import json
 import logging
@@ -11,15 +12,16 @@ from . import __version__
 from .config import load_config
 from .db import Store
 from .embed import Embedder
+from . import mcpjson, runtime
+from .platform_util import acquire_single_instance
 from .ingest import Ingestor, list_documents, unique_dest
 
 
-def _start_web(cfg, store, embedder, ingestor) -> None:
+def _start_web(cfg, store, embedder, ingestor, avoid=frozenset()) -> int | None:
     """Interfaz web en otro puerto y en un hilo del mismo proceso. Si el puerto está ocupado, se avisa y
     el servidor MCP sigue funcionando."""
     if not cfg.web_enabled:
-        return
-    import socket
+        return None
     import threading
 
     import uvicorn
@@ -28,21 +30,32 @@ def _start_web(cfg, store, embedder, ingestor) -> None:
     from .web import build_web_app
 
     try:
-        with socket.socket(socket.AF_INET6 if ":" in cfg.web_host else socket.AF_INET) as s:
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            s.bind((cfg.web_host, cfg.web_port))
-    except OSError as exc:
+        sock, port = mcpjson.reserve_port(cfg.web_port, avoid=avoid, host=cfg.web_host)
+    except (RuntimeError, OSError) as exc:
         logging.warning("Interfaz web NO iniciada: %s:%d no disponible (%s). Cambia RAG_WEB_PORT.",
                         cfg.web_host, cfg.web_port, exc)
-        return
+        return None
+    if port != cfg.web_port:
+        logging.warning("Puerto web %d ocupado: la interfaz web usa el %d", cfg.web_port, port)
     app = build_web_app(cfg, store, embedder, Reranker(cfg), ingestor)
-    server = uvicorn.Server(uvicorn.Config(app, host=cfg.web_host, port=cfg.web_port, log_level="warning"))
-    threading.Thread(target=server.run, name="web-ui", daemon=True).start()
-    logging.info("Interfaz web en http://%s:%d/", cfg.web_host, cfg.web_port)
+    server = uvicorn.Server(uvicorn.Config(app, host=cfg.web_host, port=port, log_level="warning"))
+    threading.Thread(target=lambda: server.run(sockets=[sock]), name="web-ui", daemon=True).start()
+    logging.info("Interfaz web en http://%s:%d/", cfg.web_host, port)
+    return port
+
+
+_LOCK = None      # referencia viva al bloqueo de instancia única hasta que termine el proceso
 
 
 def _serve() -> None:
+    global _LOCK
     cfg = load_config()
+    cfg.home.mkdir(parents=True, exist_ok=True)
+    _LOCK = acquire_single_instance(cfg.home / "rag-mcp.lock")
+    if _LOCK is None:
+        logging.error("Ya hay otra instancia de rag-mcp en marcha (bloqueo %s). Páralo antes de arrancar otra.",
+                      cfg.home / "rag-mcp.lock")
+        sys.exit(1)
     store = Store(cfg.db_path)
     embedder = Embedder(cfg)
     ingestor = Ingestor(cfg, store, embedder)
@@ -52,17 +65,56 @@ def _serve() -> None:
             logging.warning("%s ya no se usa: el puerto del MCP se define en %s y el host es siempre %s",
                             var, cfg.mcp_json, cfg.host)
 
+    # Puerto del MCP: el de mcp.json (def. 10007); si está ocupado, el primer libre desde 10008, sin pisar
+    # los puertos de los modelos, de la web ni de otros servidores MCP, y se reescribe mcp.json.
+    # El socket queda reservado hasta que uvicorn lo usa (sin carreras).
+    sibs = mcpjson.sibling_ports(cfg.mcp_json)
+    models = {mcpjson.port_of_url(u) for u in (cfg.embed_url, cfg.rerank_url) if u}
+    models |= {mcpjson.SCAN_FROM, mcpjson.SCAN_FROM + 1}        # 10008/10009: embeddings y reranker (convención)
+    models |= runtime.reserved_ports                           # puertos que ya eligieron los llama-server hijos
+    models.discard(None)
+    avoid = models | sibs | {cfg.web_port}
+    try:
+        mcp_sock, port = mcpjson.reserve_port(cfg.port, avoid=avoid, host=cfg.host)
+    except (RuntimeError, OSError) as exc:
+        logging.error("No se pudo reservar un puerto para el MCP: %s", exc)
+        sys.exit(1)
+    if port != cfg.port:
+        logging.warning("Puerto %d ocupado: el MCP usará el %d", cfg.port, port)
+    cfg = dataclasses.replace(cfg, port=port)
     logging.info("rag-mcp %s | inbox=%s | embeddings=%s", __version__, cfg.inbox,
                  cfg.embed_model if embedder.enabled else "OFF (solo BM25)")
     ingestor.start()
-    _start_web(cfg, store, embedder, ingestor)
+    web_port = _start_web(cfg, store, embedder, ingestor, avoid={port, *models, *sibs})
+    runtime.reserved_ports |= {port, *([web_port] if web_port else [])}
 
+    def write_mcp_json() -> None:
+        """Escribe mcp.json con la URL real, la web y, si falta el motor o el modelo de búsqueda semántica, `setup_url`
+        (KASAII pone entonces la pestaña con ⚙ y abre la configuración). Se quita sola cuando ya no hace falta."""
+        extra = {"web_url": f"http://{cfg.web_host}:{web_port}/"} if web_port else {}
+        drop: tuple = ()
+        sup = runtime.supervisor
+        if web_port and sup is not None and sup.status()["pending"]:
+            extra["setup_url"] = f"http://{cfg.web_host}:{web_port}/setup"
+        else:
+            drop = ("setup_url",)
+        try:
+            mcpjson.sync(cfg.mcp_json, port, force_port=True, extra=extra or None, drop=drop)
+            logging.info("%s escrito: %s%s", cfg.mcp_json, f"http://{cfg.host}:{port}/mcp",
+                         " (configuración pendiente: setup_url)" if "setup_url" in extra else "")
+        except OSError as exc:
+            logging.warning("no se pudo escribir %s: %s", cfg.mcp_json, exc)
+
+    # Con el puerto ya abierto (listen), se reescribe mcp.json con la URL real. Siempre, aunque no cambie:
+    # KASAII espera a que el fichero cambie y a que el puerto responda. Se conservan enabled y claves ajenas.
+    write_mcp_json()
+    runtime.on_setup_change = write_mcp_json
     import uvicorn
     from .server import build_app, build_server
     mcp = build_server(cfg, store, embedder, ingestor)
     app = build_app(cfg, mcp)
     logging.info("MCP escuchando en http://%s:%d/mcp", cfg.host, cfg.port)
-    uvicorn.run(app, host=cfg.host, port=cfg.port, log_level="info")
+    uvicorn.Server(uvicorn.Config(app, host=cfg.host, port=cfg.port, log_level="info")).run(sockets=[mcp_sock])
 
 
 def _status() -> None:
@@ -81,12 +133,17 @@ def _status() -> None:
 def _reindex(yes: bool) -> None:
     """Vacía la base de datos y devuelve processed/*.pdf a inbox/ (p. ej. tras cambiar de modelo)."""
     cfg = load_config()
-    files = [f for f in sorted(cfg.processed.iterdir()) if f.suffix.lower() in (".pdf", ".txt", ".md")]
+    store = Store(cfg.db_path)
+    ocr_copies = [d["ocr_name"] for d in store.list_docs(None, 100000, 0)[1] if d["ocr_name"]]
+    files = [f for f in sorted(cfg.processed.iterdir())
+             if f.suffix.lower() in (".pdf", ".txt", ".md") and f.name not in ocr_copies]
     print(f"Se vaciará el índice y se moverán {len(files)} PDF(s) de processed/ a inbox/.")
     if not yes:
         print("Añade --yes para confirmar (detén antes el servicio: systemctl --user stop rag-mcp).")
         sys.exit(1)
-    Store(cfg.db_path).clear_all()
+    store.clear_all()
+    for n in ocr_copies:                       # derivadas: se regeneran al volver a procesar
+        (cfg.processed / n).unlink(missing_ok=True)
     for f in files:
         shutil.move(str(f), unique_dest(cfg.inbox, f.name))
     print("Hecho. Arranca el servicio para reindexar.")
@@ -197,6 +254,7 @@ def main() -> None:
     p = argparse.ArgumentParser(prog="rag-mcp", description="Servidor MCP RAG local multiidioma")
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("serve", help="arranca watcher + servidor MCP (por defecto)")
+    sub.add_parser("stack", help="arranca también los llama-server de embeddings/reranker (macOS, Windows)")
     sub.add_parser("status", help="muestra estadísticas del índice")
     r = sub.add_parser("reindex", help="reindexa todo desde processed/")
     r.add_argument("--yes", action="store_true")
@@ -216,7 +274,25 @@ def main() -> None:
     e.add_argument("-k", type=int, default=5)
     e.add_argument("--all", action="store_true", help="muestra también los aciertos en primera posición")
     p.add_argument("--version", action="version", version=__version__)
+    p.add_argument("--config", help="ruta de un config.env (por defecto <RAG_HOME>/config.env)")
     args = p.parse_args()
+    if args.config:
+        os.environ["RAG_CONFIG"] = args.config
+
+    if sys.stdout is None or sys.stderr is None:   # pythonw.exe (Windows, sin consola): se registra en un fichero
+        from pathlib import Path
+        from .platform_util import apply_env_file, default_data_home
+        apply_env_file()
+        logdir = Path(os.environ.get("RAG_HOME") or default_data_home()) / "logs"
+        logdir.mkdir(parents=True, exist_ok=True)
+        fh = open(logdir / "rag-mcp.log", "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stdout or fh
+        sys.stderr = sys.stderr or fh
+    for stream in (sys.stdout, sys.stderr):      # consolas de Windows (cp1252): nunca fallar por una tilde o una flecha
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -232,6 +308,9 @@ def main() -> None:
         _eval(args.file, args.k, args.all)
     elif args.cmd == "reindex":
         _reindex(args.yes)
+    elif args.cmd == "stack":
+        from .stack import run_stack
+        run_stack(_serve)
     else:
         _serve()
 

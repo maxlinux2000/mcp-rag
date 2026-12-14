@@ -7,6 +7,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from .platform_util import apply_env_file, default_data_home
+
 
 MCP_HOST = "127.0.0.1"        # fijo: no va en mcp.json para no exponer el servidor por error
 MCP_DEFAULT_PORT = 10007
@@ -39,6 +41,9 @@ class Config:
     processed: Path
     failed: Path
     tmp: Path
+    photos: Path              # fotos subidas a la espera de convertirse en un PDF
+    photo_max_px: int         # lado mayor máximo (px) de una foto en el PDF; mayor => se reduce
+    photo_quality: int        # calidad JPEG (1-95) al reducir/convertir
     db_path: Path
     host: str
     port: int
@@ -67,6 +72,9 @@ class Config:
     chunk_max_chars: int
     ocr: bool
     ocr_langs: str
+    ocr_engine: str           # auto | tesseract | rapidocr
+    rapidocr_rec: str         # modelo de reconocimiento latino opcional (RapidOCR)
+    rapidocr_keys: str
     ocr_timeout: int
     embed_timeout: float      # s: embeddings al INDEXAR (lotes de 16 fragmentos)
     query_timeout: float      # s: embedding de la consulta al BUSCAR (si vence: solo palabras clave + aviso)
@@ -103,8 +111,8 @@ def _extra_instructions() -> str:
 
 
 def load_config() -> Config:
-    data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-    home = _path("RAG_HOME", data_home / "rag-mcp")
+    apply_env_file()           # config.env (si existe): permite arrancar sin bash ni systemd (macOS, Windows)
+    home = _path("RAG_HOME", default_data_home())
     e = os.environ.get
     mcp_json = _path("RAG_MCP_JSON", home / "mcp.json")
     return Config(
@@ -113,6 +121,9 @@ def load_config() -> Config:
         processed=_path("RAG_PROCESSED", home / "processed"),
         failed=_path("RAG_FAILED", home / "failed"),
         tmp=home / "tmp",
+        photos=_path("RAG_PHOTOS", home / "photos"),
+        photo_max_px=int(e("RAG_PHOTO_MAX_PX", "3508")),
+        photo_quality=max(1, min(int(e("RAG_PHOTO_QUALITY", "85")), 95)),
         db_path=_path("RAG_DB", home / "db" / "rag.sqlite3"),
         host=MCP_HOST,
         port=load_mcp_port(mcp_json),
@@ -141,6 +152,9 @@ def load_config() -> Config:
         chunk_max_chars=int(e("RAG_CHUNK_MAX_CHARS", "1800")),
         ocr=e("RAG_OCR", "1").lower() not in ("0", "false", "no", "off"),
         ocr_langs=e("RAG_OCR_LANGS", "spa+cat+eng"),
+        ocr_engine=e("RAG_OCR_ENGINE", "auto").strip().lower(),
+        rapidocr_rec=e("RAG_RAPIDOCR_REC", ""),
+        rapidocr_keys=e("RAG_RAPIDOCR_KEYS", ""),
         ocr_timeout=int(e("RAG_OCR_TIMEOUT", "3600")),
         embed_timeout=float(e("RAG_EMBED_TIMEOUT", "300")),
         query_timeout=float(e("RAG_QUERY_TIMEOUT", "30")),

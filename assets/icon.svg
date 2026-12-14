@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>mcp-rag</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2f6fed"/>
+      <stop offset="1" stop-color="#1b3f9c"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#bg)"/>
+  <!-- tres hojas apiladas -->
+  <g fill="#fff">
+    <rect x="62" y="44" width="104" height="132" rx="10" opacity=".35" transform="rotate(-9 114 110)"/>
+    <rect x="62" y="44" width="104" height="132" rx="10" opacity=".6" transform="rotate(-3 114 110)"/>
+    <rect x="62" y="44" width="104" height="132" rx="10"/>
+  </g>
+  <g stroke="#2f6fed" stroke-width="7" stroke-linecap="round" opacity=".85">
+    <line x1="80" y1="74" x2="148" y2="74"/>
+    <line x1="80" y1="96" x2="148" y2="96"/>
+    <line x1="80" y1="118" x2="124" y2="118"/>
+  </g>
+  <!-- lupa -->
+  <circle cx="158" cy="154" r="38" fill="#2f6fed" fill-opacity=".18" stroke="#ffd24a" stroke-width="12"/>
+  <line x1="186" y1="182" x2="220" y2="216" stroke="#ffd24a" stroke-width="16" stroke-linecap="round"/>
+  <path d="M142 152 a16 16 0 0 1 14 -14" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none"/>
+</svg>

@@ -5,8 +5,11 @@ Jina/Cohere, p. ej. `llama-server --reranking -m bge-reranker-v2-m3.gguf` (llama
 Petición: {"model", "query", "documents": [...], "top_n"} -> {"results": [{"index", "relevance_score"}]}."""
 from __future__ import annotations
 
+import os
+
 import httpx
 
+from . import runtime
 from .config import Config
 
 
@@ -16,10 +19,21 @@ class RerankUnavailable(Exception):
 
 class Reranker:
     def __init__(self, cfg: Config):
-        self.url = cfg.rerank_url
+        self.cfg = cfg
         self.model = cfg.rerank_model
-        self.enabled = bool(self.url)
         self.timeout = cfg.rerank_timeout
+
+    @property
+    def url(self) -> str:
+        """Con llama-server propio (RERANK_GGUF en config.env) la URL es la del hijo en marcha, o ninguna si aún no
+        arrancó (falta el motor o el modelo); con un endpoint externo, la de RAG_RERANK_URL."""
+        if os.environ.get("RERANK_GGUF"):
+            return runtime.rerank_url
+        return self.cfg.rerank_url
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.url)
 
     def scores(self, query: str, docs: list[str]) -> list[float]:
         """Una puntuación por documento, en el mismo orden de entrada."""

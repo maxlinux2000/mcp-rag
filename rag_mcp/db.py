@@ -84,6 +84,7 @@ class Store:
         self._cache_lock = threading.Lock()
         self._cache: dict | None = None
         c = self.conn()
+        self._require_fts5(c)
         migrated = self._migrate_old(c)
         c.executescript(SCHEMA)
         self._ensure_columns(c)
@@ -93,10 +94,21 @@ class Store:
         c.commit()
 
     @staticmethod
+    def _require_fts5(c: sqlite3.Connection) -> None:
+        """Algunos Python (builds mínimos de macOS/Windows) traen SQLite sin FTS5: error claro y accionable."""
+        try:
+            c.execute("CREATE VIRTUAL TABLE temp._fts5_probe USING fts5(x)")
+            c.execute("DROP TABLE temp._fts5_probe")
+        except sqlite3.OperationalError as exc:
+            raise RuntimeError(
+                "Este Python incluye SQLite sin FTS5 (" + str(exc) + "). Usa el instalador de python.org "
+                "(Windows/macOS) o Homebrew (macOS) y vuelve a instalar.") from exc
+
+    @staticmethod
     def _ensure_columns(c: sqlite3.Connection) -> None:
         """Añade columnas nuevas a bases creadas con versiones anteriores."""
         want = {
-            "docs": [("stored_name", "TEXT"), ("kind", "TEXT DEFAULT 'pdf'")],
+            "docs": [("stored_name", "TEXT"), ("kind", "TEXT DEFAULT 'pdf'"), ("ocr_name", "TEXT")],
             "chunks": [("char_start", "INTEGER"), ("char_end", "INTEGER")],
         }
         for table, cols in want.items():
@@ -154,13 +166,13 @@ class Store:
         with c:
             c.execute(
                 "INSERT INTO docs(doc_id, filename, title, language, languages, pages, n_chunks, summary,"
-                " topics, ocr, embed_model, size_bytes, added_at, stored_name, kind) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " topics, ocr, embed_model, size_bytes, added_at, stored_name, kind, ocr_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     doc["doc_id"], doc["filename"], doc["title"], doc["language"],
                     json.dumps(doc["languages"]), doc["pages"], len(chunks), doc["summary"],
                     json.dumps(doc["topics"], ensure_ascii=False), int(doc["ocr"]),
                     doc["embed_model"], doc["size_bytes"], time.strftime("%Y-%m-%dT%H:%M:%S"),
-                    doc.get("stored_name"), doc.get("kind", "pdf"),
+                    doc.get("stored_name"), doc.get("kind", "pdf"), doc.get("ocr_name"),
                 ),
             )
             c.executemany(
@@ -245,6 +257,7 @@ class Store:
             "ocr": bool(r["ocr"]),
             "added_at": r["added_at"],
             "stored_name": r["stored_name"],
+            "ocr_name": r["ocr_name"],
             "kind": r["kind"] or "pdf",
             "size_bytes": r["size_bytes"],
         }

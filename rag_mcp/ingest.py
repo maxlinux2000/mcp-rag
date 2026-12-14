@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import hashlib
+import math
+import importlib.util
 import json
 import logging
 import queue
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import traceback
@@ -22,6 +25,8 @@ from watchdog.observers import Observer
 from .config import Config
 from .db import Store
 from .embed import Embedder, EmbeddingUnavailable
+from .platform_util import find_exe, tool_env
+from . import ocr as ocrlib
 from .pdftext import chunk_pages, needs_ocr, read_pdf
 from .textdoc import chunk_text, read_text_file, total_pages
 from .textproc import stems_for_index
@@ -82,9 +87,18 @@ def is_candidate(path: Path) -> bool:
     return path.suffix.lower() in ALLOWED_EXT and not n.startswith((".", "~")) and path.is_file()
 
 
+def is_ocr_copy(name: str) -> bool:
+    return name.lower().endswith(".ocr.pdf")
+
+
 def list_documents(directory: Path) -> list[Path]:
     """Ficheros pdf/txt/md visibles de una carpeta (sin temporales ni ocultos), ordenados por nombre."""
     return sorted((p for p in directory.iterdir() if is_candidate(p)), key=lambda p: p.name.lower())
+
+
+def list_originals(directory: Path) -> list[Path]:
+    """Como list_documents pero sin las copias «.OCR.pdf» (son derivadas, no documentos propios)."""
+    return [p for p in list_documents(directory) if not is_ocr_copy(p.name)]
 
 
 
@@ -93,31 +107,11 @@ def list_documents(directory: Path) -> list[Path]:
 # Extracción y chunking
 # --------------------------------------------------------------------------
 def ocr_pdf(src: Path, cfg: Config, tag: str) -> Path | None:
-    exe = shutil.which("ocrmypdf")
-    if not exe:
-        log.warning("PDF sin capa de texto pero ocrmypdf no está instalado")
-        return None
-    langs = cfg.ocr_langs
-    if shutil.which("tesseract"):
-        r = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True)
-        # la primera línea es una cabecera ("List of available languages…")
-        have = {l.strip() for l in (r.stdout + "\n" + r.stderr).splitlines()[1:] if l.strip()}
-        wanted = [l for l in cfg.ocr_langs.split("+") if l in have]
-        langs = "+".join(wanted) if wanted else "eng"
-    cfg.tmp.mkdir(parents=True, exist_ok=True)
-    out = cfg.tmp / f"{tag}.ocr.pdf"
-    log.info("OCR de %s (idiomas: %s)…", src.name, langs)
+    """PDF con capa de texto (motor según RAG_OCR_ENGINE; ver ocr.py). None si no hay OCR disponible."""
     try:
-        subprocess.run(
-            [exe, "--skip-text", "--rotate-pages", "--output-type", "pdf", "--jobs", "2",
-             "-l", langs, str(src), str(out)],
-            check=True, capture_output=True, text=True, timeout=cfg.ocr_timeout,
-        )
-    except subprocess.CalledProcessError as exc:
-        raise IngestError(f"ocrmypdf falló: {exc.stderr[-400:]}") from exc
-    except subprocess.TimeoutExpired as exc:
-        raise IngestError("ocrmypdf superó el tiempo máximo") from exc
-    return out
+        return ocrlib.ocr_pdf(src, cfg, tag)
+    except ocrlib.OcrError as exc:
+        raise IngestError(str(exc)) from exc
 
 
 # --------------------------------------------------------------------------
@@ -187,6 +181,8 @@ class Ingestor:
         self.pending: set[Path] = set()
         self.deferred: dict[Path, float] = {}
         self.current: str | None = None
+        self.phase = ("", 0.0, 0.0, 1.0, 0.0)      # (nombre, desde, hasta, tau_s, inicio): ver progress()
+        self.ocr_tmp: Path | None = None
         self.lock = threading.Lock()
         self.stop_evt = threading.Event()
         for d in (cfg.inbox, cfg.processed, cfg.failed, cfg.tmp):
@@ -227,11 +223,25 @@ class Ingestor:
             except Exception:
                 log.exception("error en el reescaneo")
 
+    def set_phase(self, name: str, lo: float, hi: float, tau: float) -> None:
+        self.phase = (name, lo, hi, max(tau, 0.5), time.monotonic())
+
+    def progress(self) -> dict | None:
+        """Avance del documento en curso. Los hitos entre fases son reales; dentro de una fase la barra se
+        acerca a su final de forma asintótica (1-e^(-t/tau)), así que siempre se mueve pero nunca llega al 100 %
+        hasta que el documento está guardado. Es una estimación, no un cronómetro exacto."""
+        if not self.current:
+            return None
+        name, lo, hi, tau, t0 = self.phase
+        frac = lo + (hi - lo) * (1 - math.exp(-(time.monotonic() - t0) / tau))
+        return {"phase": name, "percent": round(min(frac, 0.99) * 100)}
+
     def status(self) -> dict:
         failed = [p.name for p in list_documents(self.cfg.failed)]
         return {
             "queue_length": self.q.qsize(),
             "processing": self.current,
+            "progress": self.progress(),
             "waiting_inbox": sorted(p.name for p in self.pending if p.name != self.current),
             "deferred_retry": sorted(p.name for p in self.deferred),
             "failed_files": failed,
@@ -254,6 +264,9 @@ class Ingestor:
                 log.error("fallo con %s: %s", path.name, exc)
                 self._fail(path, exc)
             finally:
+                if self.ocr_tmp is not None:           # copia OCR que no llegó a processed/ (fallo o aplazamiento)
+                    self.ocr_tmp.unlink(missing_ok=True)
+                    self.ocr_tmp = None
                 with self.lock:
                     self.pending.discard(path)
                 self.current = None
@@ -272,6 +285,7 @@ class Ingestor:
 
     def process(self, path: Path) -> None:
         self.deferred.pop(path, None)
+        self.set_phase("extract", 0.0, 0.08, 3)
         if not wait_stable(path, self.cfg.stable_seconds, self.cfg.copy_timeout):
             if not path.exists():
                 return
@@ -289,18 +303,21 @@ class Ingestor:
             return
 
         t0 = time.time()
+        self.set_phase("extract", 0.0, 0.08, 3)
         used_ocr, toc, meta = False, [], {}
+        ocr_tmp: Path | None = None
+        self.ocr_tmp = None
         if kind == "pdf":
             pages, toc, meta = read_pdf(path)
             if needs_ocr(pages) and self.cfg.ocr:
+                self.set_phase("ocr", 0.08, 0.60, max(15.0, 6.0 * len(pages)))     # ~6 s/página, orientativo
                 ocr_path = ocr_pdf(path, self.cfg, doc_id)
                 if ocr_path:
-                    try:
-                        pages, toc2, _ = read_pdf(ocr_path)
-                        toc = toc or toc2
-                        used_ocr = True
-                    finally:
-                        ocr_path.unlink(missing_ok=True)
+                    ocr_tmp = self.ocr_tmp = ocr_path       # se conserva: pasa a processed/ como <nombre>.OCR.pdf
+                    pages, toc2, _ = read_pdf(ocr_path)      # si algo falla, el worker borra el temporal
+                    toc = toc or toc2
+                    used_ocr = True
+            self.set_phase("analyze", 0.60 if used_ocr else 0.08, 0.66 if used_ocr else 0.20, 3)
             chunks = chunk_pages(pages, toc, self.cfg)
             n_pages = len(pages)
             if not chunks:
@@ -335,6 +352,7 @@ class Ingestor:
         # embeddings (si fallan de forma temporal, el PDF se queda en inbox y se reintenta).
         # Se embebe «título — sección» + texto para que un fragmento sin contexto propio se ubique
         # semánticamente; en la base de datos y en las respuestas el texto se guarda limpio.
+        self.set_phase("embed", 0.66 if used_ocr else 0.20, 0.96, max(4.0, 0.25 * len(chunks)))
         if self.embedder.enabled:
             def to_embed(c: dict) -> str:
                 if not self.cfg.embed_context:
@@ -358,23 +376,33 @@ class Ingestor:
         if not topics:
             topics = keywords(full)
 
+        self.set_phase("store", 0.96, 0.99, 2)
+        self._store(path, doc_id, kind, dest_ocr=ocr_tmp, doc={
+            "filename": path.name, "title": title, "language": language, "languages": languages,
+            "pages": n_pages, "summary": summary, "topics": topics, "ocr": used_ocr}, chunks=chunks)
+        log.info("indexado %s: %d págs, %d fragmentos, idiomas=%s, ocr=%s (%.1fs)",
+                 path.name, n_pages, len(chunks), languages, used_ocr, time.time() - t0)
+
+    def _store(self, path: Path, doc_id: str, kind: str, dest_ocr: Path | None, doc: dict, chunks: list[dict]) -> None:
         dest = unique_dest(self.cfg.processed, path.name)
+        ocr_dest: Path | None = None
+        if dest_ocr is not None and dest_ocr.is_file():
+            ocr_dest = unique_dest(self.cfg.processed, f"{dest.stem}.OCR.pdf")
         self.store.add_document(
-            {
-                "doc_id": doc_id, "filename": path.name, "title": title, "language": language,
-                "languages": languages, "pages": n_pages, "summary": summary, "topics": topics,
-                "ocr": used_ocr, "embed_model": self.embedder.model if self.embedder.enabled else "",
-                "size_bytes": path.stat().st_size, "stored_name": dest.name, "kind": kind,
-            },
+            {**doc, "doc_id": doc_id, "embed_model": self.embedder.model if self.embedder.enabled else "",
+             "size_bytes": path.stat().st_size, "stored_name": dest.name, "kind": kind,
+             "ocr_name": ocr_dest.name if ocr_dest else None},
             chunks,
         )
         try:
+            if ocr_dest:
+                shutil.move(str(dest_ocr), ocr_dest)
             shutil.move(str(path), dest)
         except OSError:
-            self.store.delete_document(doc_id)     # sin fichero en processed/ no debe quedar en el índice
+            self.store.delete_document(doc_id)
+            if ocr_dest:
+                ocr_dest.unlink(missing_ok=True)
             raise
-        log.info("indexado %s: %d págs, %d fragmentos, idiomas=%s, ocr=%s (%.1fs)",
-                 path.name, n_pages, len(chunks), languages, used_ocr, time.time() - t0)
 
 
 def backfill_stored_names(store: Store, processed: Path) -> None:
@@ -388,7 +416,7 @@ def backfill_stored_names(store: Store, processed: Path) -> None:
         by_size.setdefault(r["size_bytes"], []).append(r)
     done: set[str] = set()
     files = [p for p in sorted(processed.iterdir(), key=lambda p: p.name)
-             if p.is_file() and p.suffix.lower() in ALLOWED_EXT and ".duplicado-" not in p.name]
+             if p.is_file() and p.suffix.lower() in ALLOWED_EXT and ".duplicado-" not in p.name and not is_ocr_copy(p.name)]
     for p in files:
         rows = by_size.get(p.stat().st_size)
         if not rows:

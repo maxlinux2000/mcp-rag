@@ -4,6 +4,7 @@ from __future__ import annotations
 import httpx
 import numpy as np
 
+from . import runtime
 from .config import Config
 
 
@@ -26,7 +27,11 @@ class Embedder:
         self.cfg = cfg
         self.enabled = cfg.embeddings_enabled
         self.model = cfg.embed_model if self.enabled else ""
-        self.url = cfg.embed_url
+
+    @property
+    def url(self) -> str:
+        """El llama-server que lanzó el supervisor (puerto libre elegido al arrancar) manda sobre config.env."""
+        return runtime.embed_url or self.cfg.embed_url
 
     def embed(self, texts: list[str], kind: str = "doc", batch: int = 16) -> np.ndarray:
         if not self.enabled:

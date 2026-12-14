@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import math
 
+from . import i18n
 from .config import Config
 from .db import Store
 from .embed import Embedder, EmbeddingFailed, EmbeddingUnavailable
@@ -42,7 +43,7 @@ def confidence(cfg: Config, top: dict | None) -> tuple[str, dict]:
 
 def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, query: str,
            top_k: int = 8, language: str | None = None, filename: str | None = None,
-           doc_id: str | None = None, around: int = 0, extras: bool = False) -> dict:
+           doc_id: str | None = None, around: int = 0, extras: bool = False, lang: str | None = None) -> dict:
     """extras=True (interfaz web): añade por resultado `kind`, `char_start`, `char_end` y su propia `confidence`."""
     notes: list[str] = []
     qvec = None
@@ -50,10 +51,10 @@ def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, qu
         try:
             qvec = embedder.embed([query], kind="query")[0]
         except (EmbeddingUnavailable, EmbeddingFailed) as exc:
-            notes.append(f"Búsqueda semántica no disponible, solo palabras clave: {exc}")
+            notes.append(i18n.t("note.nosem", lang, err=exc))
             log.warning(notes[-1])
     else:
-        notes.append("Embeddings desactivados: solo búsqueda por palabras clave.")
+        notes.append(i18n.t("note.noemb", lang))
 
     pool = max(cfg.rerank_pool, top_k) if reranker.enabled else max(top_k * 2, 20)
     cands = store.search(query, qvec, embedder.model, pool, language, filename, doc_id, cfg.or_weight)
@@ -78,7 +79,7 @@ def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, qu
             cands.sort(key=lambda c: c["rerank_score"], reverse=True)
             reranked = True
         except RerankUnavailable as exc:
-            notes.append(f"Sin reranking: {exc}")
+            notes.append(i18n.t("note.norerank", lang, err=exc))
             log.warning(notes[-1])
 
     results = cands[:top_k]
@@ -104,17 +105,13 @@ def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, qu
         out["reranked"] = True
 
     if not results:
-        notes.append("Sin resultados: la biblioteca no parece contener esto. Reformula o responde que no consta.")
+        notes.append(i18n.t("note.none", lang))
     elif conf == "baja":
-        notes.append(
-            "CONFIANZA BAJA: el mejor fragmento cumple pocas señales de relevancia (términos, similitud"
-            + (", reranker" if "rerank" in signals else "") + "). No lo presentes como respuesta: "
-            "reformula con términos más específicos o sinónimos, y si sigue igual di que no consta."
-        )
+        notes.append(i18n.t("note.low", lang, signals=i18n.t("note.low.sig_rerank" if "rerank" in signals else "note.low.sig_terms", lang)))
     elif conf == "media":
-        notes.append("Confianza media: verifica leyendo el texto que el fragmento responde exactamente a la pregunta.")
+        notes.append(i18n.t("note.mid", lang))
     if results and all(r["match"] != "all_terms" for r in results) and len(query.split()) > 1 and conf != "baja":
-        notes.append("Ningún fragmento contiene todos los términos de la consulta.")
+        notes.append(i18n.t("note.notall", lang))
     if notes:
         out["aviso"] = " ".join(notes)
     return out
