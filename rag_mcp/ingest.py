@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """Ingesta: vigila inbox/, extrae, trocea, embebe, indexa y mueve el PDF."""
 from __future__ import annotations
 
@@ -18,7 +20,7 @@ from collections import Counter
 from pathlib import Path
 
 import httpx
-from langdetect import DetectorFactory, LangDetectException, detect_langs
+from . import langid
 from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
 
@@ -32,7 +34,6 @@ from .textdoc import chunk_text, read_text_file, total_pages
 from .textproc import stems_for_index
 
 log = logging.getLogger("rag_mcp.ingest")
-DetectorFactory.seed = 0
 
 ALLOWED_EXT = (".pdf", ".txt", ".md")
 DEFER_SECONDS = 90  # reintento cuando el servidor de embeddings no está disponible
@@ -118,13 +119,7 @@ def ocr_pdf(src: Path, cfg: Config, tag: str) -> Path | None:
 # Idioma, palabras clave, resumen
 # --------------------------------------------------------------------------
 def detect_language(text: str, fallback: str = "und") -> str:
-    if len(text) < 40:
-        return fallback
-    try:
-        best = detect_langs(text[:2000])[0]
-    except LangDetectException:
-        return fallback
-    return best.lang if best.prob >= 0.6 else fallback
+    return langid.detect(text, fallback)
 
 
 _STOP = set("""

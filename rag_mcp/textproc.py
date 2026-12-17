@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """Tokenización y stemming ligero multiidioma (snowball) para el índice léxico."""
 from __future__ import annotations
 

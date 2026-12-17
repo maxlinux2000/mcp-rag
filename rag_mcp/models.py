@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """Modelos GGUF (embeddings y reranker): fuentes, comprobación y descarga con progreso.
 Solo biblioteca estándar: la usan install.py (antes de que exista el venv) y la página de configuración de la web."""
 from __future__ import annotations

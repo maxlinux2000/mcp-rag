@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """Extracción de texto de PDFs con posición y fuente: limpia cabeceras/pies/créditos, detecta
 encabezados y trocea por párrafos cortando en cada encabezado."""
 from __future__ import annotations

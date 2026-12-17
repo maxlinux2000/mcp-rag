@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 # Instalador de mcp-rag para macOS (doble clic en Finder o ./install-macos.command).
 # Prepara Python, Tesseract (OCR), ocrmypdf y llama.cpp con Homebrew y ejecuta install.py.
 #
@@ -19,7 +21,7 @@ USE_BREW=1; ARGS=()
 for a in "$@"; do
     case "$a" in
         --no-brew) USE_BREW=0 ;;
-        -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+        -h|--help) sed -n '4,11p' "$0"; exit 0 ;;
         *) ARGS+=("$a") ;;
     esac
 done

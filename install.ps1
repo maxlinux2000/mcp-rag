@@ -1,8 +1,10 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 # Instalador de mcp-rag para Windows. Doble clic en install-windows.bat, o (KASAII / catalogo):
-#   powershell -ExecutionPolicy Bypass -File install.ps1 -Home <carpeta> -NoService
+#   powershell -ExecutionPolicy Bypass -File install.ps1 -Target <carpeta> -NoService
 # Prepara Python, Tesseract (OCR) y llama.cpp con winget (solo en modo interactivo) y ejecuta install.py.
 #
-#   install.ps1 [-Home <carpeta>] [-NoService] [-Yes] [--no-winget] [opciones de install.py: --models
+#   install.ps1 [-Target <carpeta>] [-NoService] [-Yes] [--no-winget] [opciones de install.py: --models
 #               --with-reranker --no-reranker --no-web --service --uninstall [--purge]]
 #
 # Con KASAII=1 (o -Yes) no se ejecuta winget (pediria permisos de administrador): si falta algo, se avisa en el README.
@@ -10,7 +12,7 @@
 # Sin winget solo hace falta Python >= 3.10 (https://www.python.org/downloads/windows/).
 # Este fichero es ASCII a proposito: Windows PowerShell 5.1 lee mal las tildes sin BOM.
 param(
-    [Alias('Home')] [string]$TargetDir = '',
+    [Alias('Home')] [string]$Target = '',
     [switch]$NoService,
     [switch]$Yes,
     [Parameter(ValueFromRemainingArguments = $true)] [string[]]$More
@@ -51,7 +53,7 @@ $rest = @()
 foreach ($a in $More) {
     if ($a -eq '--no-winget') { $useWinget = $false } elseif ($a -eq '-y' -or $a -eq '--yes') { $noninteractive = $true; $useWinget = $false } else { $rest += $a }
 }
-if ($TargetDir) { $rest += @('--home', $TargetDir) }
+if ($Target) { $rest += @('--home', $Target) }
 if ($NoService) { $rest += '--no-service' }
 if ($noninteractive) { $rest += '-y' }
 $uninstall = $rest -contains '--uninstall'
@@ -63,6 +65,13 @@ function Refresh-Path {
 }
 
 function Find-Python {
+    # KASAII indica en KASAII_PYTHON el Python con el que crear el .venv (puede no haber ninguno instalado en el sistema)
+    if ($env:KASAII_PYTHON -and (Test-Path -LiteralPath $env:KASAII_PYTHON)) {
+        try {
+            $o = & $env:KASAII_PYTHON -c "import sys; print(sys.executable if sys.version_info >= (3,10) else '')" 2>$null
+            if ($LASTEXITCODE -eq 0 -and $o) { return $o.Trim() }
+        } catch { }
+    }
     # Rechaza el "python.exe" falso de la Microsoft Store (WindowsApps) que no ejecuta nada.
     $cands = @()
     if (Get-Command py -ErrorAction SilentlyContinue) { $cands += ,@('py', '-3') }

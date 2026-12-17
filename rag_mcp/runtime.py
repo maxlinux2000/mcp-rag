@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """Estado compartido del proceso (lo escribe el supervisor de `stack`, lo leen embeddings, reranker y web).
 
 Los llama-server hijos eligen puerto libre al arrancar, así que su URL real no puede ir en config.env: se guarda aquí."""

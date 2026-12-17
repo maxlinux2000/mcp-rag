@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """`rag-mcp stack`: arranca TODO en un solo proceso supervisor, igual en Linux, macOS y Windows.
 
 Lanza (si están configurados en config.env) los llama-server de embeddings y de reranking, los reinicia si

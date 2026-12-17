@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """OCR intercambiable: convierte un PDF sin capa de texto en otro con texto seleccionable.
 
 Motores (`RAG_OCR_ENGINE`):

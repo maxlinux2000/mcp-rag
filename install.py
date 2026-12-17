@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """Instalador multiplataforma de mcp-rag para macOS y Windows (y Linux sin systemd).
 
 Se suele lanzar con install-macos.command / install-windows.bat, que antes preparan Python, Tesseract y llama.cpp.
@@ -332,7 +334,23 @@ def port_free(port: int) -> bool:
 
 
 # ---------------------------------------------------------------- principal
+def reexec_with_kasaii_python() -> None:
+    """KASAII indica en KASAII_PYTHON el Python con el que crear el .venv (en sus versiones empaquetadas puede no haber
+    Python en el sistema): si nos lanzaron con otro, nos relanzamos con ese."""
+    want = os.environ.get("KASAII_PYTHON", "")
+    if not want or os.environ.get("_RAG_REEXEC") or not Path(want).is_file():
+        return
+    try:
+        if Path(want).resolve() == Path(sys.executable).resolve():
+            return
+    except OSError:
+        return
+    env = dict(os.environ, _RAG_REEXEC="1")
+    sys.exit(subprocess.call([want, *sys.argv], env=env))
+
+
 def main() -> None:
+    reexec_with_kasaii_python()
     ap = argparse.ArgumentParser(description="Instalador multiplataforma de rag-mcp")
     ap.add_argument("--no-models", action="store_true", help="se acepta por compatibilidad (ya es lo habitual)")
     ap.add_argument("--models", action="store_true", help="descarga aquí los modelos (por defecto se bajan desde la web de configuración inicial)")
@@ -341,6 +359,7 @@ def main() -> None:
     ap.add_argument("--with-reranker", action="store_true")
     ap.add_argument("--no-reranker", action="store_true")
     ap.add_argument("--no-web", action="store_true")
+    ap.add_argument("--no-apt", action="store_true", help="se acepta por compatibilidad con install.sh; no hace nada")
     ap.add_argument("--uninstall", action="store_true")
     ap.add_argument("--purge", action="store_true", help="con --uninstall: borra también la carpeta de datos")
     ap.add_argument("--home", help="carpeta del servidor (KASAII: IA_DIR/MCP/<carpeta>); por defecto <IA>/MCP/rag")
@@ -529,9 +548,9 @@ def main() -> None:
     if not find_exe("tesseract"):
         ocr_hint_code = (sys_lang or "spa").replace("_", "-")
         hint = ("brew install ocrmypdf tesseract tesseract-lang" if IS_MAC else
-                "winget install UB-Mannheim.TesseractOCR ArtifexSoftware.GhostScript  (y añade los idiomas spa/cat de Tesseract)"
-                if IS_WINDOWS else "sudo apt install ocrmypdf tesseract-ocr tesseract-ocr-spa tesseract-ocr-cat")
-        warn(T("inst.sys_deps", code=ocr_hint_code) + f"  [{hint}]")
+                "winget install UB-Mannheim.TesseractOCR ArtifexSoftware.GhostScript" if IS_WINDOWS else
+                f"sudo apt install ocrmypdf tesseract-ocr tesseract-ocr-{ocr_hint_code}")
+        warn(T("inst.sys_deps", code=ocr_hint_code, cmd=hint))
 
     web_txt = T("inst.web_off") if a.no_web else f"http://127.0.0.1:{web_port}/"
     print("\n" + T("inst.done"))

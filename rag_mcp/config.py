@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """Configuración: todo se controla con variables de entorno (RAG_*)."""
 from __future__ import annotations
 

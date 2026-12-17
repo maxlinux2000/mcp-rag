@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """Fotos (jpg/png) -> un único PDF.
 
 Cada foto se endereza según su EXIF, se reduce si supera `max_px` de lado mayor (más resolución no

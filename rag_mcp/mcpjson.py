@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """mcp.json (fuente única del puerto del MCP) y descubrimiento de puerto libre.
 
 Solo biblioteca estándar: lo usa el servidor al arrancar y puede usarlo el instalador.

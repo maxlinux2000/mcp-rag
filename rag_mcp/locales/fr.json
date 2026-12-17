@@ -40,6 +40,7 @@
  "setup.skip": "Si vous préférez ne pas utiliser la recherche sémantique, mettez RAG_EMBED_MODEL=none dans config.env.",
  "inst.model_later": "Modèle {name} : téléchargé depuis la configuration initiale du web (installation légère)",
  "inst.ocr_skipped_auto": "OCR du système : ignoré (mode non interactif, sans sudo)",
+ "setup.license": "Licences des modèles : bge-m3 (MIT) et bge-reranker-v2-m3 (Apache-2.0), de BAAI, téléchargés depuis Hugging Face.",
  "chip.docs": "{docs} documents · {chunks} fragments",
  "chip.ocr": "OCR : {engine}",
  "chip.ocr.none": "indisponible",
@@ -278,5 +279,5 @@
  "inst.by_hand": "(À la main : {path})",
  "inst.sudo_skipped": "mode non interactif : sudo n'est pas utilisé",
  "inst.tess_lang": "Tesseract : téléchargement de la langue « {code} »",
- "inst.sys_deps": "Pour un OCR de qualité avec accents, installez Tesseract (sudo apt install ocrmypdf tesseract-ocr tesseract-ocr-{code}) ; sans lui, RapidOCR est utilisé."
+ "inst.sys_deps": "Pour un OCR de bonne qualité avec les accents, installez Tesseract et ocrmypdf ({cmd}) ; sans eux, RapidOCR est utilisé."
 }

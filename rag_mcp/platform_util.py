@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """Soporte multiplataforma (Linux, macOS, Windows): rutas por defecto, config.env y búsqueda de herramientas."""
 from __future__ import annotations
 
@@ -11,12 +13,8 @@ IS_MAC = sys.platform == "darwin"
 
 
 def default_data_home() -> Path:
-    """Carpeta de datos si no hay RAG_HOME (el instalador siempre fija ~/IA/MCP/rag)."""
-    if IS_WINDOWS:
-        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "rag-mcp"
-    if IS_MAC:
-        return Path.home() / "Library" / "Application Support" / "rag-mcp"
-    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "rag-mcp"
+    """Carpeta de datos si no hay RAG_HOME: la de KASAII (IA_DIR/MCP/rag). Nada en ~/.config, %APPDATA% ni similares."""
+    return ia_dir() / "MCP" / "rag"
 
 
 def parse_env_file(path: Path) -> dict[str, str]:

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """Documentos de texto (txt / md): lectura robusta y chunking por párrafos que conserva la posición
 exacta de cada fragmento en el fichero (para poder resaltarlo en el visor)."""
 from __future__ import annotations

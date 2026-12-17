@@ -1,4 +1,6 @@
 <!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later
+     Copyright (C) 2026 maxlinux2000 -->
 <html lang="__LANG__">
 <head>
 <meta charset="utf-8">
@@ -177,7 +179,9 @@ function el(tag, props, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
   return e;
 }
-const fmtSize = (n) => n == null ? "" : n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(1) + " MB";
+// Números según el idioma activo: coma decimal en es/fr/it, punto en en
+const fmtNum = (x, d = 1) => { try { return new Intl.NumberFormat(LANG, { minimumFractionDigits: d, maximumFractionDigits: d }).format(x); } catch (e) { return x.toFixed(d); } };
+const fmtSize = (n) => n == null ? "" : n < 1024 ? n + " B" : n < 1048576 ? fmtNum(n / 1024) + " KB" : fmtNum(n / 1048576) + " MB";
 let toastT; function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 3500); }
 
 async function api(path, opts = {}) {
@@ -393,7 +397,7 @@ function renderSetup(su) {
       j && j.error ? el("span", { class: "err" }, t("setup.error", { e: j.error })) : null];
     rows.push(el("div", { class: "row" }, el("b", {}, name), right));
   }
-  rows.push(el("p", { class: "mut" }, t("setup.skip")));
+  rows.push(el("p", { class: "mut" }, t("setup.skip")), el("p", { class: "mut" }, t("setup.license")));
   box.replaceChildren(...rows);
 }
 
@@ -515,8 +519,8 @@ $("sform").addEventListener("submit", async (ev) => {
           el("span", { class: "badge " + h.confidence, title: t("hit.conf.tip") }, t("hit.conf", { c: tx("conf.", h.confidence) }))),
         el("div", { class: "pv" }, h.preview),
         el("div", { class: "ft" }, el("span", {}, tx("match.", h.match).replace(/_/g, " ")),
-          h.semantic_similarity != null ? el("span", {}, "sim " + h.semantic_similarity.toFixed(2)) : null,
-          h.rerank_relevance != null ? el("span", {}, "rerank " + h.rerank_relevance.toFixed(2)) : null,
+          h.semantic_similarity != null ? el("span", {}, "sim " + fmtNum(h.semantic_similarity, 2)) : null,
+          h.rerank_relevance != null ? el("span", {}, "rerank " + fmtNum(h.rerank_relevance, 2)) : null,
           el("span", {}, t("hit.open")),
           EMBEDDED ? el("button", { class: "addchat", style: "margin-left:auto", title: t("chat.tip"),
             onclick: (e) => { e.stopPropagation(); addToChat(h, e.currentTarget); },

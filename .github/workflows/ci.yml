@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
+name: CI
+on: [push, pull_request]
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}" }
+      - name: Traducciones (es/en/fr/it): mismas claves y marcadores
+        run: python scripts/check_i18n.py
+      - name: Instalar el paquete (solo ruedas: nada se compila)
+        run: python -m pip install --only-binary=:all: .
+      - name: El CLI arranca y reconoce el idioma
+        shell: bash
+        run: |
+          python -m rag_mcp --help > /dev/null
+          python -c "from rag_mcp import i18n; assert i18n.t('chip.on','fr')=='actif'; assert i18n.from_accept_language('de,it;q=0.8')=='it'"
+      - name: Sintaxis de los instaladores
+        if: runner.os != 'Windows'
+        run: |
+          bash -n install.sh
+          bash -n install-macos.command
+          python -m py_compile install.py
+      - name: Instalador no interactivo de punta a punta (sin modelos)
+        shell: bash
+        run: |
+          export IA_DIR="$RUNNER_TEMP/IA" KASAII=1 KASAII_LANG=en
+          mkdir -p "$IA_DIR/MCP"
+          python install.py --home "$IA_DIR/MCP/rag" --no-service -y
+          test -f "$IA_DIR/MCP/rag/mcp.json"
+          test -f "$IA_DIR/MCP/rag/start-mcp-rag.sh"
+          test -f "$IA_DIR/MCP/rag/start-mcp-rag.bat"

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """Cliente de embeddings: API OpenAI-compatible (llama-server --embeddings) u Ollama (/api/embed)."""
 from __future__ import annotations
 

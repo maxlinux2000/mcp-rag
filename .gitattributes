@@ -1,0 +1,10 @@
+# Finales de línea fijados: LF en los .sh y .command (el bash 3.2 de macOS no tolera CRLF), CRLF en .bat/.ps1
+* text=auto
+*.sh text eol=lf
+*.command text eol=lf
+*.py text eol=lf
+*.json text eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.png binary
+*.svg text eol=lf

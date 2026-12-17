@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """Idiomas: español, inglés, francés e italiano (los de KASAII). Solo biblioteca estándar.
 
 Textos en `locales/<idioma>.json` (clave plana -> texto con marcadores `{nombre}`). El idioma activo sale de, por orden:

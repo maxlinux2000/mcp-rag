@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 # Instala rag-mcp dentro de ~/IA/MCP/rag y descarga los modelos (embeddings + reranker).
 # Sigue el «Contrato para servidores MCP» de KASAII: NO crea ningún servicio (lo arranca y para KASAII con
 # start-mcp-rag.sh); --service lo deja como opción para usarlo sin KASAII. Quita los servicios de versiones
@@ -14,6 +16,22 @@
 # Uso:  ./install.sh [--no-models] [--service] [--with-reranker | --no-reranker] [--no-web] [--no-apt] [--uninstall [--purge]] [--help]
 # El reranker se activa solo si se detecta una GPU utilizable (en CPU penaliza más de lo que aporta).
 # Variables opcionales: IA_DIR (o IA_HOME), LLAMA_SERVER, EMBED_PORT, RERANK_PORT, HF_ENDPOINT, HF_TOKEN
+# KASAII: --home <carpeta> -y --no-service y KASAII=1, KASAII_TARGET, KASAII_LANG, KASAII_PYTHON (Python con el que crear el .venv).
+
+# En macOS (el catálogo ejecuta `bash install.sh` en Linux y macOS) y en cualquier sistema que no sea Linux, el trabajo lo
+# hace install.py. Esto va el primero: el bash 3.2 de macOS no llega a leer el resto del script.
+if [ "$(uname -s)" != "Linux" ]; then
+    cd "$(dirname "$0")" || exit 1
+    PYX="${KASAII_PYTHON:-}"
+    if [ -z "$PYX" ] || [ ! -x "$PYX" ]; then
+        PYX=""
+        for c in python3.13 python3.12 python3.11 python3.10 python3; do
+            if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then PYX="$(command -v "$c")"; break; fi
+        done
+    fi
+    [ -n "$PYX" ] || { echo "xx  Python >= 3.10 is required (set KASAII_PYTHON or install it)" >&2; exit 1; }
+    exec "$PYX" install.py "$@"
+fi
 set -euo pipefail
 
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -78,7 +96,8 @@ die()  { printf '%sxx%s  %s\n' "$C_X" "$C_R2" "$*" >&2; exit 1; }
 # Mensajes en el idioma de KASAII (KASAII_LANG: es, en, fr, it); sin él, inglés. Textos en rag_mcp/locales/.
 KLANG="$(printf '%s' "${KASAII_LANG:-en}" | cut -c1-2 | tr 'A-Z' 'a-z')"
 case "$KLANG" in es|en|fr|it) ;; *) KLANG=en ;; esac
-T() { python3 "$SRC_DIR/rag_mcp/i18n.py" --lang "$KLANG" "$@" 2>/dev/null || echo "$1"; }
+PY_I18N="${KASAII_PYTHON:-python3}"; [[ -x "$PY_I18N" ]] || PY_I18N=python3
+T() { "$PY_I18N" "$SRC_DIR/rag_mcp/i18n.py" --lang "$KLANG" "$@" 2>/dev/null || echo "$1"; }
 
 usage() {
     cat <<EOF
@@ -176,7 +195,8 @@ if [[ -r /etc/os-release ]]; then
     info "$(T inst.system name="${PRETTY_NAME:-?}")"
 fi
 
-PYTHON="$(command -v python3 || true)"
+PYTHON="${KASAII_PYTHON:-}"            # KASAII indica qué Python usar para el .venv (puede no haber ninguno en el sistema)
+[[ -n "$PYTHON" && -x "$PYTHON" ]] || PYTHON="$(command -v python3 || true)"
 [[ -n "$PYTHON" ]] || die "python3 is missing. Install it with: sudo apt install python3 python3-venv"
 "$PYTHON" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' || die "$(T inst.py_old)"
 info "$(T inst.python v="$("$PYTHON" --version)")"
@@ -215,7 +235,7 @@ cp -r "$SRC_DIR/pyproject.toml" "$SRC_DIR/rag_mcp" "$BUILD_TMP/"
 # Lanzador del CLI: carga config.env y ejecuta el comando del venv (rag-mcp status | eval | reindex …)
 cat > "$WRAPPER" <<'EOF'
 #!/usr/bin/env bash
-HERE="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 set -a
 [[ -r "$HERE/config.env" ]] && . "$HERE/config.env"
 set +a
@@ -248,7 +268,7 @@ find_llama_server() {
     # Orden del contrato de KASAII; se busca en cada ejecución y la ruta NO se guarda (KASAII borra el motor viejo al actualizar)
     local eng=""
     if [[ -f "$IA_HOME/engine/current.json" ]]; then
-        eng="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["bin_dir"])' "$IA_HOME/engine/current.json" 2>/dev/null || true)"
+        eng="$("$PY_I18N" -c 'import json,sys;print(json.load(open(sys.argv[1]))["bin_dir"])' "$IA_HOME/engine/current.json" 2>/dev/null || true)"
     fi
     for c in "${LLAMA_SERVER:-}" "${KASAII_LLAMA_SERVER:-}" "${MAPLE_ENGINE_DIR:+$MAPLE_ENGINE_DIR/llama-server}" \
              "${eng:+$eng/llama-server}" "$LLAMA_DIR/build/bin/llama-server" "$LLAMA_DIR/bin/llama-server" "$LLAMA_DIR/llama-server"; do
@@ -529,7 +549,7 @@ _ocr_hint() {            # modo KASAII/-y: no se puede usar sudo; si falta Tesse
     command -v tesseract >/dev/null 2>&1 && command -v ocrmypdf >/dev/null 2>&1 && return 0
     local first="${INSTALL_LANGS%%+*}" l
     for l in ${INSTALL_LANGS//+/ }; do [[ "$l" != eng ]] && { first="$l"; break; }; done
-    warn "$(T inst.sys_deps code="${first//_/-}")"
+    warn "$(T inst.sys_deps code="${first//_/-}" cmd="sudo apt install ocrmypdf tesseract-ocr tesseract-ocr-${first//_/-}")"
 }
 
 # Instala (con sudo si hace falta) tesseract, ocrmypdf, ghostscript y los idiomas de $1 ("spa+cat+eng")
@@ -558,7 +578,7 @@ install_ocr_system() {
 
 # Idiomas de OCR: lo que el usuario fijó en config.env (línea activa, fuera del bloque gestionado) o, si no, el
 # valor por defecto; en ambos casos se instala también el idioma del sistema y eng.
-sed -i '/^# >>> install.sh (gestionado)/,/^# <<< install.sh (gestionado)/d' "$CONF_FILE"
+sed '/^# >>> install.sh (gestionado)/,/^# <<< install.sh (gestionado)/d' "$CONF_FILE" > "$CONF_FILE.tmp" && mv "$CONF_FILE.tmp" "$CONF_FILE"
 USER_OCR_LANGS="$(sed -n 's/^RAG_OCR_LANGS="\([^"]*\)".*/\1/p' "$CONF_FILE" | tail -1)"
 OCR_LANGS="${USER_OCR_LANGS:-spa+cat+eng}"
 SYS_LANG="$(os_ocr_lang)"

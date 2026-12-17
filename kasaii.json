@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "rag",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "name": {
     "es": "RAG local (documentos)",
     "en": "Local RAG (documents)",
@@ -146,11 +146,42 @@
       },
       {
         "name": "tesseract",
-        "bundled": false
-      },
-      {
-        "name": "ocrmypdf",
-        "bundled": false
+        "bundled": false,
+        "optional": true,
+        "why": {
+          "es": "OCR de buena calidad con tildes en escaneos y fotos (sin él se usa RapidOCR, que pierde acentos)",
+          "en": "Good-quality OCR with accents for scans and photos (without it RapidOCR is used, which loses accents)",
+          "fr": "OCR de bonne qualité avec les accents pour les scans et les photos (sans lui, RapidOCR est utilisé et perd les accents)",
+          "it": "OCR di buona qualità con gli accenti per scansioni e foto (senza, si usa RapidOCR, che perde gli accenti)"
+        },
+        "check": [
+          "tesseract",
+          "--version"
+        ],
+        "apt": [
+          "ocrmypdf",
+          "tesseract-ocr",
+          "tesseract-ocr-spa",
+          "tesseract-ocr-fra",
+          "tesseract-ocr-ita"
+        ],
+        "download": {
+          "windows": "https://digi.bib.uni-mannheim.de/tesseract/tesseract-ocr-w64-setup-5.4.0.20240606.exe"
+        },
+        "post": {
+          "macos": {
+            "es": "Instálalo con Homebrew: brew install ocrmypdf tesseract tesseract-lang",
+            "en": "Install it with Homebrew: brew install ocrmypdf tesseract tesseract-lang",
+            "fr": "Installez-le avec Homebrew : brew install ocrmypdf tesseract tesseract-lang",
+            "it": "Installalo con Homebrew: brew install ocrmypdf tesseract tesseract-lang"
+          },
+          "windows": {
+            "es": "En el asistente marca los idiomas Spanish, French e Italian.",
+            "en": "In the wizard tick the Spanish, French and Italian languages.",
+            "fr": "Dans l'assistant, cochez les langues Spanish, French et Italian.",
+            "it": "Nella procedura guidata seleziona le lingue Spanish, French e Italian."
+          }
+        }
       }
     ]
   },
@@ -199,11 +230,11 @@
       "Bypass",
       "-File",
       "install.ps1",
-      "-Home",
+      "-Target",
       "{target}",
       "-NoService"
     ]
   },
   "license": "AGPL-3.0-or-later",
-  "homepage": ""
+  "homepage": "https://github.com/maxlinux2000/mcp-rag"
 }

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """Interfaz web local: subir documentos, ver inbox/processed/failed, borrar y buscar.
 
 Corre en el mismo proceso que el servidor MCP (comparte índice y cola de ingesta), en otro puerto.

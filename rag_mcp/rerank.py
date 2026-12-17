@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 maxlinux2000
 """Reranker opcional (cross-encoder) vía HTTP.
 
 Compatible con cualquier servidor que exponga un endpoint /rerank o /v1/rerank con el formato
