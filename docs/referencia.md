@@ -52,8 +52,10 @@ Prueba rápida: `maple mcp list` (debe decir `"managed": true`), `maple mcp star
 
 ## Idiomas (es · en · fr · it)
 
-La interfaz web, los mensajes del instalador y los textos que devuelven las herramientas MCP (avisos de confianza,
-errores) están en **español, inglés, francés e italiano**; cualquier otro idioma cae al inglés. Los textos viven en
+La interfaz web, los mensajes del instalador y la CLI están en **español, inglés, francés e italiano**; cualquier otro
+idioma cae al inglés. **Lo que habla con el modelo (descripciones de las herramientas MCP, instrucciones del servidor,
+`warning`, `confidence`, errores y `get_status`) está siempre en inglés**, sea cual sea el idioma de KASAII: los modelos
+pequeños siguen mejor las instrucciones en inglés y responden igualmente en el idioma del usuario. Los textos viven en
 `rag_mcp/locales/{es,en,fr,it}.json` (una sola tabla por idioma, mismas claves y marcadores en los cuatro).
 
 El idioma se decide así, en este orden:
@@ -91,7 +93,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Target <carpeta> -NoServic
 - **Instalación ligera**: no descarga modelos. Si falta el motor `llama-server` o el modelo de embeddings (~0,6 GB; el
   reranker, ~0,6 GB más, solo con GPU), el servidor escribe `setup_url` en `mcp.json` y la web ofrece una «Configuración
   inicial» con el botón de descarga y su progreso (ver «Motor y modelos»). Al terminar, quita `setup_url` solo.
-- Versiones: etiqueta de git `v0.12.0` = `version` de `kasaii.json` = `pyproject.toml`.
+- Versiones: etiqueta de git `v0.13.1` = `version` de `kasaii.json` = `pyproject.toml`.
 
 ## macOS y Windows
 
@@ -230,7 +232,7 @@ la GUI; nadie lo tiene escrito a mano. Mismo formato que el resto de servidores 
 - **Failed**: ficheros con **Ver** log, **Reintentar** (devuelve el fichero a Inbox y borra su log) y **Delete**
   (fichero y log por separado).
 - **Buscador**: preview de las primeras 28 palabras, página (PDF) o líneas (TXT/MD), **confianza por resultado**
-  (alta/media/baja; heurística, ver abajo) y, con **doble clic** (o Enter), abre el original: los PDF en la página
+  (high/medium/low; heurística, ver abajo) y, con **doble clic** (o Enter), abre el original: los PDF en la página
   del fragmento (`#page=N`, que respetan los visores de Chrome/Firefox/Edge de escritorio; muchos móviles lo
   ignoran) y los TXT/MD en un visor con el fragmento resaltado.
 
@@ -375,7 +377,7 @@ Todos en segundos, en `config.env` (reiniciar con `systemctl --user restart rag-
 | `RAG_OCR_TIMEOUT` | 3600 | OCR por PDF |
 
 Si el error lo ves en tu **cliente** (Page Assist, tu agente…) y no en rag-mcp, ese tiene su propio límite
-de herramientas MCP: debe ser mayor que `RAG_QUERY_TIMEOUT + RAG_RERANK_TIMEOUT`. Los avisos de la respuesta
+de herramientas MCP: debe ser mayor que `RAG_QUERY_TIMEOUT + RAG_RERANK_TIMEOUT`. Los `warning` de la respuesta
 indican qué componente venció (`ReadTimeout, límite 30s`). Si el reranker es lento (CPU), baja
 `RAG_RERANK_POOL` (p. ej. 30) o usa GPU con `LLAMA_EXTRA_ARGS="-ngl 99"`.
 
@@ -387,9 +389,9 @@ indican qué componente venció (`ReadTimeout, límite 30s`). Si el reranker es 
   Las palabras interrogativas no cuentan como términos obligatorios. RRF solo ordena: no se devuelve un «score».
 - **Reranker (cross-encoder):** reordena los `RAG_RERANK_POOL` (60) mejores candidatos; cada resultado lleva
   `rerank_score` (logit) y `rerank_relevance` (0-1). Si el servidor cae, la búsqueda sigue con un aviso.
-- **Confianza (`confidence`: alta/media/baja):** señales independientes sobre el mejor resultado (todos los
+- **Confianza (`confidence`: high/medium/low):** señales independientes sobre el mejor resultado (todos los
   términos o todos menos uno; coseno ≥ `RAG_LOW_SIMILARITY`; relevancia del reranker ≥ `RAG_RERANK_MIN`).
-  «Alta» exige todas las disponibles (y al menos dos); «baja» = menos de la mitad, y entonces el `aviso` pide
+  «high» exige todas las disponibles (y al menos dos); «low» = menos de la mitad, y entonces el `warning` pide
   explícitamente no responder con ese contenido. Heurístico: `rag-mcp eval` imprime acierto@1 por nivel.
 - **Errores de embeddings:** transitorios (servidor caído, 503 «cargando modelo», 404) → el PDF se queda en
   `inbox/` y se reintenta; permanentes (400/500, respuesta inválida) → `failed/` con su log.

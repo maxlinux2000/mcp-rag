@@ -37,7 +37,7 @@ class Embedder:
 
     def embed(self, texts: list[str], kind: str = "doc", batch: int = 16) -> np.ndarray:
         if not self.enabled:
-            raise EmbeddingUnavailable("embeddings desactivados (RAG_EMBED_MODEL vacío)")
+            raise EmbeddingUnavailable("embeddings disabled (RAG_EMBED_MODEL empty)")
         prefix = self.cfg.embed_doc_prefix if kind == "doc" else self.cfg.embed_query_prefix
         ollama = _is_ollama(self.url)
         timeout = self.cfg.query_timeout if kind == "query" else self.cfg.embed_timeout
@@ -51,13 +51,13 @@ class Embedder:
                 r = httpx.post(self.url, json=body, timeout=timeout)
             except httpx.HTTPError as exc:
                 raise EmbeddingUnavailable(
-                    f"no se pudo contactar con {self.url} ({type(exc).__name__}, límite {timeout:.0f}s): {exc}") from exc
+                    f"could not reach {self.url} ({type(exc).__name__}, limit {timeout:.0f}s): {exc}") from exc
             if r.status_code in (404, 502, 503, 504):      # modelo cargándose / endpoint o modelo ausente
                 raise EmbeddingUnavailable(
-                    f"{self.url} respondió {r.status_code} (¿servidor de embeddings arrancando o sin --embeddings?): "
+                    f"{self.url} answered {r.status_code} (embedding server starting, or missing --embeddings?): "
                     f"{r.text[:160]}")
             if r.status_code != 200:
-                raise EmbeddingFailed(f"{self.url} respondió {r.status_code}: {r.text[:300]}")
+                raise EmbeddingFailed(f"{self.url} answered {r.status_code}: {r.text[:300]}")
             try:
                 data = r.json()
                 if ollama:
@@ -65,9 +65,9 @@ class Embedder:
                 else:
                     embs = [it["embedding"] for it in sorted(data["data"], key=lambda it: it.get("index", 0))]
             except (ValueError, KeyError, TypeError) as exc:
-                raise EmbeddingFailed(f"respuesta de embeddings inesperada: {r.text[:200]}") from exc
+                raise EmbeddingFailed(f"unexpected embeddings response: {r.text[:200]}") from exc
             if len(embs) != len(part):
-                raise EmbeddingFailed(f"se pidieron {len(part)} embeddings y llegaron {len(embs)}")
+                raise EmbeddingFailed(f"{len(part)} embeddings requested, {len(embs)} received")
             out.extend(embs)
         arr = np.asarray(out, dtype=np.float32)
         norms = np.linalg.norm(arr, axis=1, keepdims=True)

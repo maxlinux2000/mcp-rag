@@ -20,16 +20,16 @@ def _sigmoid(x: float) -> float:
 
 
 def confidence(cfg: Config, top: dict | None) -> tuple[str, dict]:
-    """Confianza en que el mejor resultado responde a la consulta (alta / media / baja).
+    """Confianza en que el mejor resultado responde a la consulta (high / medium / low).
 
-    Se combinan señales independientes sobre el resultado nº 1. «alta»: todas las disponibles se
-    cumplen (y hay al menos dos); «baja»: se cumple menos de la mitad; «media»: el resto.
+    Se combinan señales independientes sobre el resultado nº 1. «high»: todas las disponibles se
+    cumplen (y hay al menos dos); «low»: se cumple menos de la mitad; «medium»: el resto.
       terms    contiene todos los términos de la consulta, o todos menos uno
       semantic coseno >= RAG_LOW_SIMILARITY
       rerank   relevancia del reranker (sigmoide) >= RAG_RERANK_MIN
     Es una heurística: mide la fiabilidad real con `rag-mcp eval`."""
     if not top:
-        return "baja", {}
+        return "low", {}
     sig: dict[str, bool] = {"terms": top["match"] in ("all_terms", "most_terms")}
     if "semantic_similarity" in top:
         sig["semantic"] = top["semantic_similarity"] >= cfg.low_similarity
@@ -37,10 +37,10 @@ def confidence(cfg: Config, top: dict | None) -> tuple[str, dict]:
         sig["rerank"] = top["rerank_relevance"] >= cfg.rerank_min
     ok = sum(sig.values())
     if ok == len(sig) and len(sig) >= 2:
-        return "alta", sig
+        return "high", sig
     if ok / len(sig) < 0.5:        # conservador: menos de la mitad de las señales -> baja
-        return "baja", sig
-    return "media", sig
+        return "low", sig
+    return "medium", sig
 
 
 def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, query: str,
@@ -108,12 +108,12 @@ def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, qu
 
     if not results:
         notes.append(i18n.t("note.none", lang))
-    elif conf == "baja":
+    elif conf == "low":
         notes.append(i18n.t("note.low", lang, signals=i18n.t("note.low.sig_rerank" if "rerank" in signals else "note.low.sig_terms", lang)))
-    elif conf == "media":
+    elif conf == "medium":
         notes.append(i18n.t("note.mid", lang))
-    if results and all(r["match"] != "all_terms" for r in results) and len(query.split()) > 1 and conf != "baja":
+    if results and all(r["match"] != "all_terms" for r in results) and len(query.split()) > 1 and conf != "low":
         notes.append(i18n.t("note.notall", lang))
     if notes:
-        out["aviso"] = " ".join(notes)
+        out["warning"] = " ".join(notes)
     return out

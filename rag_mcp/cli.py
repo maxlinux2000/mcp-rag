@@ -194,9 +194,9 @@ def _eval(path: str, k: int, show_all: bool) -> None:
     rk = sum(1 for p in hit_at if p) / n
     mrr = sum(1 / p for p in hit_at if p) / n
     print(f"\ncasos={n}  recall@1={r1:.2f}  recall@{k}={rk:.2f}  MRR={mrr:.3f}")
-    # Calibración: ¿es de fiar la «confianza»? Lo deseable: alta -> casi siempre @1; baja -> casi siempre fallo.
+    # Calibración: ¿es de fiar la «confianza»? Lo deseable: high -> casi siempre @1; low -> casi siempre fallo.
     print("\nconfianza   casos   acierto@1   acierto@%d" % k)
-    for level in ("alta", "media", "baja"):
+    for level in ("high", "medium", "low"):
         idx = [i for i, c in enumerate(confs) if c == level]
         if idx:
             a1 = sum(1 for i in idx if hit_at[i] == 1) / len(idx)
@@ -221,8 +221,8 @@ def _search(args) -> None:
     b = lambda t: f"\033[1m{t}\033[0m" if tty else t
     d = lambda t: f"\033[2m{t}\033[0m" if tty else t
     print(b(f"Confianza: {res['confidence']}") + d(f"   ({res['count']} resultados)"))
-    if res.get("aviso"):
-        print(d("Aviso: " + res["aviso"]))
+    if res.get("warning"):
+        print(d("Aviso: " + res["warning"]))
     limit = None if args.full else 500
     for r in res["results"]:
         meta = [r["match"]]

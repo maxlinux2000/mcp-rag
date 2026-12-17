@@ -282,8 +282,8 @@ class Store:
                 return rows[0]
             if len(rows) > 1:
                 names = ", ".join(f"{r['filename']} ({r['doc_id']})" for r in rows[:8])
-                raise ValueError(f"Referencia ambigua '{ref}'. Coincide con: {names}")
-        raise ValueError(f"No existe ningún documento que coincida con '{ref}'")
+                raise ValueError(f"Ambiguous reference '{ref}'. It matches: {names}")
+        raise ValueError(f"No document matches '{ref}'")
 
     def doc_outline(self, doc_id: str) -> list[dict]:
         c = self.conn()

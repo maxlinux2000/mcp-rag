@@ -50,7 +50,7 @@ class Reranker:
             data = r.json()
         except (httpx.HTTPError, ValueError) as exc:
             raise RerankUnavailable(
-                f"reranker no disponible ({type(exc).__name__}, límite {self.timeout:.0f}s): {exc}") from exc
+                f"reranker unavailable ({type(exc).__name__}, limit {self.timeout:.0f}s): {exc}") from exc
         items = data.get("results") or data.get("data") or []
         out = [float("-inf")] * len(docs)
         for it in items:
@@ -59,5 +59,5 @@ class Reranker:
             if isinstance(i, int) and 0 <= i < len(docs) and sc is not None:
                 out[i] = float(sc)
         if all(x == float("-inf") for x in out):
-            raise RerankUnavailable("respuesta de reranker inesperada")
+            raise RerankUnavailable("unexpected reranker response")
         return out

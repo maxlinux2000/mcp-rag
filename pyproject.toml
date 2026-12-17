@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rag-mcp-server"
-version = "0.13.0"
+version = "0.13.1"
 description = "Servidor MCP (HTTP streaming) de RAG local y multiidioma para PDFs"
 requires-python = ">=3.10"
 license = "AGPL-3.0-or-later"
@@ -28,7 +28,8 @@ pyocr = ["rapidocr-onnxruntime>=1.2,<2"]   # OCR de respaldo sin programas exter
 rag-mcp = "rag_mcp.cli:main"
 
 [tool.setuptools]
-packages = ["rag_mcp"]
+packages = ["rag_mcp", "rag_mcp.locales"]
 
 [tool.setuptools.package-data]
-rag_mcp = ["web_ui.html", "locales/*.json"]
+rag_mcp = ["web_ui.html"]
+"rag_mcp.locales" = ["*.json"]

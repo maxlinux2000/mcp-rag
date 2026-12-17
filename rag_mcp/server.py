@@ -24,36 +24,38 @@ from .rerank import Reranker
 log = logging.getLogger("rag_mcp.server")
 
 INSTRUCTIONS = """\
-Biblioteca local de PDFs multiidioma (español, inglés, catalán/valenciano…).
+Local multilingual library of documents (PDF, TXT, MD).
 
-Flujo:
-1. get_knowledge_index: qué documentos existen (título, idioma, temas, resumen).
-2. search_knowledge: busca fragmentos (palabras clave + semántica). La consulta puede estar en cualquier
-   idioma y recupera también fragmentos en otros idiomas.
-3. get_document_sections: más contexto (chunk_id + around), una página, o el esquema de un documento.
+Workflow:
+1. get_knowledge_index: which documents exist (title, language, topics, summary).
+2. search_knowledge: finds passages (keywords + semantic). The query can be in any language and
+   also retrieves passages written in other languages.
+3. get_document_sections: more context (chunk_id + around), one page, or a document's outline.
 
-Reglas:
-- Responde SOLO con lo que aparece en los fragmentos devueltos. Si no está, di que no consta en los
-  documentos; no lo inventes ni lo completes con conocimiento previo sin avisarlo.
-- No mezcles hallazgos de consultas anteriores: cada afirmación debe apoyarse en un fragmento que hayas
-  visto en esta respuesta.
-- Si un fragmento parece cortado o no responde del todo, léelo ampliado: get_document_sections con
-  document, chunk_id y around=1 (o repite la búsqueda con around=1).
-- Si los resultados son genéricos o poco relacionados, reformula con términos más específicos,
-  sinónimos o el idioma del documento, y filtra con filename/doc_id/language.
-- "rank" es solo el orden; no indica certeza. Juzga leyendo el texto. Fíjate en "match" (all_terms es
-  la señal más fuerte; some_terms/semantic_only pueden ser de otro tema) y en "aviso"/"max_similarity":
-  si avisan de resultados poco afinados, no los uses como respuesta: reformula o di que no consta.
-- "confidence" resume la fiabilidad del mejor resultado: con "baja" NO respondas con ese contenido
-  (reformula o di que no consta); con "media" comprueba que el texto responde exactamente a lo preguntado.
-- Cita siempre archivo y página."""
+Rules:
+- Answer ONLY from the passages returned. If it is not there, say it is not recorded in the
+  documents; do not invent it or fill it in from prior knowledge without saying so.
+- Do not mix findings from earlier queries: every claim must rest on a passage you have seen in
+  this answer.
+- If a passage looks cut off or does not fully answer, read it in context: get_document_sections
+  with document, chunk_id and around=1 (or repeat the search with around=1).
+- If the results are generic or barely related, rephrase with more specific terms, synonyms or the
+  document's language, and filter with filename/doc_id/language.
+- "rank" is only the order, not a certainty. Judge by reading the text. Look at "match" (all_terms
+  is the strongest signal; some_terms/semantic_only may be about another topic) and at
+  "warning"/"max_similarity": if they flag poorly matched results, do not use them as an answer:
+  rephrase or say it is not recorded.
+- "confidence" (high/medium/low) summarises how reliable the best result is: with "low" do NOT
+  answer from that content (rephrase or say it is not recorded); with "medium" check that the text
+  answers exactly what was asked.
+- Always cite file and page."""
 
 
 def build_server(cfg: Config, store: Store, embedder: Embedder, ingestor: Ingestor) -> FastMCP:
     reranker = Reranker(cfg)
     mcp = FastMCP(
         "rag-local",
-        instructions=INSTRUCTIONS + (f"\n\nContexto del dominio:\n{cfg.extra_instructions}" if cfg.extra_instructions else ""),
+        instructions=INSTRUCTIONS + (f"\n\nDomain context:\n{cfg.extra_instructions}" if cfg.extra_instructions else ""),
         host=cfg.host,
         port=cfg.port,
         streamable_http_path="/mcp",
@@ -66,10 +68,10 @@ def build_server(cfg: Config, store: Store, embedder: Embedder, ingestor: Ingest
 
     @mcp.tool()
     async def get_knowledge_index(language: str | None = None, limit: int = 100, offset: int = 0) -> dict:
-        """Catálogo de documentos indexados: doc_id, nombre, título, idiomas, nº de páginas, temas
-        principales y un resumen breve. Úsalo primero para saber qué hay en la biblioteca.
+        """Catalogue of indexed documents: doc_id, file name, title, languages, page count, main
+        topics and a short summary. Use it first to learn what the library contains.
 
-        language: filtra por código de idioma (es, en, ca…). limit/offset: paginación."""
+        language: filter by language code (es, en, ca…). limit/offset: pagination."""
         limit = max(1, min(limit, 500))
         total, docs = await asyncio.to_thread(store.list_docs, language, limit, max(0, offset))
         return {"total": total, "returned": len(docs), "offset": offset, "documents": docs}
@@ -83,26 +85,27 @@ def build_server(cfg: Config, store: Store, embedder: Embedder, ingestor: Ingest
         doc_id: str | None = None,
         around: int = 0,
     ) -> dict:
-        """Búsqueda híbrida (palabras clave + semántica multilingüe) sobre los PDFs. Devuelve los fragmentos
-        más relevantes, ya ordenados (rank 1 = el mejor), con archivo, página, sección e idioma.
-        `rank` solo ordena: no es una medida de relevancia. `semantic_similarity` es el coseno real.
-        `match` indica cómo entró cada fragmento: all_terms (contiene todos los términos de la consulta,
-        por raíces: «inmovilizar» ≈ «inmovilice»), most_terms (todos menos uno), some_terms (alguno) o
-        semantic_only. `confidence` (alta/media/baja) valora el mejor resultado con señales independientes
-        (términos, similitud semántica y, si hay reranker, su relevancia 0-1 en `rerank_relevance`).
-        Si es "baja" o hay `aviso`, tómalo en serio: reformula o responde que no consta.
+        """Hybrid search (keywords + multilingual semantic) over the documents. Returns the most
+        relevant passages, already sorted (rank 1 = best), with file, page, section and language.
+        `rank` only orders: it is not a relevance measure. `semantic_similarity` is the real cosine.
+        `match` says how each passage got in: all_terms (contains every query term, stem-based:
+        "immobilize" ≈ "immobilise"), most_terms (all but one), some_terms (at least one) or
+        semantic_only. `confidence` (high/medium/low) rates the best result using independent
+        signals (terms, semantic similarity and, if a reranker is on, its 0-1 relevance in
+        `rerank_relevance`). If it is "low" or a `warning` is present, take it seriously: rephrase
+        or answer that it is not recorded.
 
-        query: texto libre en cualquier idioma. top_k: 1-30.
-        language: restringe a fragmentos en ese idioma (es, en, ca…).
-        filename: filtro por nombre de archivo (subcadena). doc_id: restringe a un documento.
-        around: 0-3; añade a cada resultado los N fragmentos vecinos (before/after) del mismo documento."""
+        query: free text in any language. top_k: 1-30.
+        language: restrict to passages in that language (es, en, ca…).
+        filename: filter by file name (substring). doc_id: restrict to one document.
+        around: 0-3; adds to each result the N neighbouring passages (before/after) of the same document."""
         top_k = max(1, min(top_k, 30))
         around = max(0, min(around, 3))
         if not query.strip():
-            raise ValueError("query vacía")
+            raise ValueError("empty query")
 
         def run() -> dict:
-            return retrieval.search(cfg, store, embedder, reranker, query, top_k, language, filename, doc_id, around)
+            return retrieval.search(cfg, store, embedder, reranker, query, top_k, language, filename, doc_id, around, lang="en")
 
         return await asyncio.to_thread(run)
 
@@ -113,12 +116,12 @@ def build_server(cfg: Config, store: Store, embedder: Embedder, ingestor: Ingest
         chunk_id: int | None = None,
         around: int = 1,
     ) -> dict:
-        """Profundiza en un documento.
+        """Look deeper into one document.
 
-        document: doc_id (o prefijo) o nombre de archivo (basta una parte).
-        Sin más parámetros devuelve el esquema (secciones del índice del PDF, o páginas con vista previa).
-        page: devuelve todos los fragmentos de esa página.
-        chunk_id: devuelve ese fragmento y `around` fragmentos vecinos a cada lado (más contexto)."""
+        document: doc_id (or prefix) or file name (a part is enough).
+        With no other parameters it returns the outline (the PDF's table of contents, or pages with a preview).
+        page: returns all passages on that page.
+        chunk_id: returns that passage and `around` neighbouring passages on each side (more context)."""
         around = max(0, min(around, 10))
 
         def run() -> dict:
@@ -128,7 +131,7 @@ def build_server(cfg: Config, store: Store, embedder: Embedder, ingestor: Ingest
             if chunk_id is not None:
                 base, chunks = store.chunks_around(chunk_id, around)
                 if not base or base["doc_id"] != doc["doc_id"]:
-                    raise ValueError(f"chunk_id {chunk_id} no pertenece a ese documento")
+                    raise ValueError(f"chunk_id {chunk_id} does not belong to that document")
                 return {**head, "chunks": chunks}
             if page is not None:
                 return {**head, "page": page, "chunks": store.chunks_by_page(doc["doc_id"], page)}
@@ -138,12 +141,12 @@ def build_server(cfg: Config, store: Store, embedder: Embedder, ingestor: Ingest
 
     @mcp.tool()
     async def get_status() -> dict:
-        """Estado del servicio: nº de documentos/fragmentos, cola de ingesta, PDFs fallidos y modo de búsqueda."""
+        """Service status: number of documents/passages, ingest queue, failed files and search mode."""
         def run() -> dict:
             return {
                 **store.stats(),
-                "embeddings": embedder.model if embedder.enabled else "desactivados (solo BM25)",
-                "reranker": reranker.url if reranker.enabled else (cfg.rerank_note or "desactivado"),
+                "embeddings": embedder.model if embedder.enabled else "disabled (keyword search only)",
+                "reranker": reranker.url if reranker.enabled else (cfg.rerank_note or "disabled"),
                 "ingest": ingestor.status(),
             }
         return await asyncio.to_thread(run)

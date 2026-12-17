@@ -34,7 +34,7 @@ progress{width:100%;height:8px}.err{color:var(--bad)}
 .hit:hover,.hit:focus{border-color:var(--acc);outline:none}.hit .hd{display:flex;flex-wrap:wrap;gap:.4rem .7rem;align-items:center}
 .hit .fn{font-weight:600}.hit .pv{margin:.4rem 0 .2rem}.hit .ft{display:flex;gap:.8rem;color:var(--mut);font-size:12px;align-items:center}
 .badge{font-size:11px;border-radius:999px;padding:.05rem .55rem;border:1px solid currentColor;white-space:nowrap}
-.alta{color:var(--ok)}.media{color:var(--warn)}.baja{color:var(--bad)}.waiting{color:var(--mut)}.processing{color:var(--acc)}.retrying{color:var(--warn)}
+.high{color:var(--ok)}.medium{color:var(--warn)}.low{color:var(--bad)}.waiting{color:var(--mut)}.processing{color:var(--acc)}.retrying{color:var(--warn)}
 .kind{font-size:11px;text-transform:uppercase;color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 .3rem}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.4rem .5rem;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-weight:600;color:var(--mut);font-size:12px}td.r{text-align:right;white-space:nowrap}.mut{color:var(--mut)}.empty{color:var(--mut);padding:.4rem 0}
@@ -510,7 +510,7 @@ $("sform").addEventListener("submit", async (ev) => {
   lastQuery = q; $("hits").replaceChildren(el("div", { class: "empty" }, t("search.searching"))); $("aviso").replaceChildren();
   try {
     const d = await (await api("/api/search?k=10&lang=" + LANG + "&q=" + encodeURIComponent(q))).json();
-    if (d.aviso) $("aviso").replaceChildren(el("div", { class: "aviso" }, d.aviso));
+    if (d.warning) $("aviso").replaceChildren(el("div", { class: "aviso" }, d.warning));
     $("hits").replaceChildren(...(d.hits.length ? d.hits.map((h) => {
       const box = el("div", { class: "hit", tabindex: 0, role: "button", title: t("hit.tip"),
         ondblclick: () => openHit(h), onkeydown: (e) => { if (e.key === "Enter") openHit(h); } },

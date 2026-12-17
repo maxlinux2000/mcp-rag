@@ -709,7 +709,7 @@ def build_web_app(cfg: Config, store: Store, embedder: Embedder, reranker: Reran
                     "rerank_relevance": r.get("rerank_relevance"), "open_url": url,
                     "text": r["text"][:20000],            # fragmento completo (para «Añadir al chat» de KASAII)
                 })
-            return {"query": q, "confidence": res["confidence"], "aviso": res.get("aviso"),
+            return {"query": q, "confidence": res["confidence"], "warning": res.get("warning"),
                     "reranked": res.get("reranked", False), "hits": hits}
         return JSONResponse(await anyio.to_thread.run_sync(run))
 
