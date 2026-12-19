@@ -23,7 +23,7 @@ Full technical documentation: [docs/referencia.md](docs/referencia.md) (in Spani
 
 In KASAII: **Store → 📚 Local RAG (documents) → Install**. The install is light (code and dependencies, a few minutes) and never asks for a password or opens a terminal.
 
-When it finishes, the 📚 RAG tab shows ⚙: that is where the semantic search model is downloaded (see "Initial setup"). KASAII starts and stops the server; it creates no services.
+KASAII also downloads the semantic search model (bge-m3, ~0.6 GB) in the same queue, with a progress bar, so there is nothing else to set up. KASAII starts and stops the server; it creates no services.
 
 What KASAII runs for you:
 
@@ -52,13 +52,15 @@ Then open KASAII or run `~/IA/MCP/rag/start-mcp-rag.sh` (Windows: `start-mcp-rag
 
 ## Initial setup
 
-The first time, the semantic search engine or its model is missing, and the server says so with **⚙ Initial setup** (`/setup`):
+Normally there is nothing to do: the model is already downloaded. If the engine or the model is missing, the server says so with **⚙ Initial setup** (`/setup`):
 
 1. **`llama-server` engine** (llama.cpp): KASAII provides it. It is looked up on every start (`LLAMA_SERVER` → `KASAII_LLAMA_SERVER` → KASAII's engine → `~/IA/llama.cpp` → PATH) and picked up automatically once it appears.
-2. **bge-m3 model** (~0.6 GB, MIT license): a "Download" button with a progress bar. With a usable GPU, also the bge-reranker-v2-m3 reranker (~0.6 GB, Apache-2.0).
+2. **bge-m3 model** (~0.6 GB, MIT license): if it is not in place, the server downloads it by itself at start-up, without asking (with progress on that screen; on failure it retries every 5 minutes; `RAG_AUTO_DOWNLOAD=0` turns it off). The bge-reranker-v2-m3 reranker (~0.6 GB, Apache-2.0) is optional and GPU-only: a "Download" button.
 3. When done, the server starts its `llama-server` (on a free port) and the setup screen goes away by itself.
 
 Keyword search already works in the meantime. If you do not want semantic search, set `RAG_EMBED_MODEL=none` in `config.env`.
+
+**Model fingerprint:** the index is tied to the model that built it (file size and sha256). If the model file changes (a new release, say), the server says so, turns semantic search off (keyword search stays on) and offers "Recompute vectors with this model", without repeating OCR.
 
 ## Tools
 

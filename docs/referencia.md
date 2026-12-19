@@ -93,7 +93,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Target <carpeta> -NoServic
 - **Instalación ligera**: no descarga modelos. Si falta el motor `llama-server` o el modelo de embeddings (~0,6 GB; el
   reranker, ~0,6 GB más, solo con GPU), el servidor escribe `setup_url` en `mcp.json` y la web ofrece una «Configuración
   inicial» con el botón de descarga y su progreso (ver «Motor y modelos»). Al terminar, quita `setup_url` solo.
-- Versiones: etiqueta de git `v0.13.1` = `version` de `kasaii.json` = `pyproject.toml`.
+- Versiones: etiqueta de git `v0.15.0` = `version` de `kasaii.json` = `pyproject.toml`.
 
 ## macOS y Windows
 
@@ -145,12 +145,12 @@ instalación real en macOS y Windows no se ha podido ejecutar aquí: si algo fal
   Si se desactiva, no descarga su modelo;
 - comprueba si hay `llama-server` (solo para decidir lo del reranker): **no guarda su ruta**, se busca en cada arranque
   (ver «Motor y modelos»); el servidor lo lanza como hijo, cada uno en un **puerto libre** (prefiere 10008 / 10009);
-- **no descarga modelos** salvo con `--models` (por defecto se bajan desde la web, «Configuración inicial»);
+- **bge-m3 se baja siempre que falte, sin preguntar**, salvo con `KASAII=1` (lo descarga KASAII por `downloads` de `kasaii.json`) o `--no-models`; el reranker solo con `--models`. Si aun así falta al arrancar, el propio servidor lo descarga (reintenta cada 5 min; `RAG_AUTO_DOWNLOAD=0` lo desactiva);
 - **no crea servicios ni arranca nada** (lo hace KASAII; ver su sección) y **elimina los servicios de versiones
   anteriores** (`rag-mcp`, `rag-embed`, `rag-rerank`);
 - es idempotente: puedes reejecutarlo (p. ej. después de compilar llama.cpp) y reconfigura lo que falte.
 
-Opciones: `--models`, `--service` (servicio systemd opcional, solo sin KASAII), `--with-reranker` / `--no-reranker`
+Opciones: `--models` (baja también el reranker), `--no-models`, `--service` (servicio systemd opcional, solo sin KASAII), `--with-reranker` / `--no-reranker`
 (fuerzan la decisión), `--uninstall` (conserva modelos, datos y `config.env`; con `--purge` borra todo).
 Variables: `IA_DIR`/`IA_HOME`, `LLAMA_SERVER`, `EMBED_PORT`, `RERANK_PORT`, `HF_ENDPOINT`, `HF_TOKEN`.
 Si falta `llama-server` o un modelo, rag-mcp sigue funcionando con palabras clave (BM25) y la web te lo muestra.
@@ -411,3 +411,23 @@ indican qué componente venció (`ReadTimeout, límite 30s`). Si el reranker es 
 GNU Affero General Public License v3.0 o posterior (`AGPL-3.0-or-later`; texto en `LICENSE`). Es la licencia de PyMuPDF,
 que rag-mcp usa dentro del mismo proceso. Si lo distribuyes o lo ofreces como servicio en red, debes dar el código fuente
 (incluidos tus cambios) a quien lo use. KASAII solo lo lanza y habla con él por HTTP, así que no queda afectado.
+
+
+## Huella del modelo de embeddings
+
+El índice solo vale para el modelo que lo creó. Si el fichero `EMBED_GGUF` es local, el servidor calcula su tamaño y su
+sha256 (una vez; se cachea por tamaño y fecha en la tabla `meta`) y los guarda como `embed_fp` la primera vez que se usa.
+Los vectores de cada documento se guardan bajo `bge-m3@<12 primeros hex del sha256>` (`docs.embed_model`); un índice
+antiguo con el nombre a secas se adopta con la huella del modelo que haya en ese momento.
+
+- **Coincide:** funciona como siempre.
+- **No coincide** (otro fichero en la misma ruta): `embedder.state() == "mismatch"`. El servidor no mezcla vectores:
+  desactiva la búsqueda semántica (`warning` en las respuestas MCP y tarjeta en la web) y las palabras clave siguen. Los
+  documentos nuevos esperan en `inbox/` hasta resolverlo.
+- **Aceptar el modelo nuevo:** botón «Recalcular vectores con este modelo» (`POST /api/model/accept`): fija la nueva huella y
+  recalcula los vectores desde el texto guardado (sin repetir el OCR), con progreso. Para volver al modelo anterior basta
+  con poner su fichero y reiniciar.
+- **Sin fichero local** (Ollama, URL externa): no hay huella y se usa solo el nombre del modelo, como antes.
+- `get_status` y `/api/status` muestran `state`, la huella actual y la del índice.
+
+El reranker no necesita huella: no guarda nada en el índice.

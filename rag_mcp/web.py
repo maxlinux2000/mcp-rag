@@ -216,7 +216,7 @@ def build_web_app(cfg: Config, store: Store, embedder: Embedder, reranker: Reran
         return HTMLResponse(page, headers={"Cache-Control": "no-store"})
 
     # ------------------------------------------------------- configuración inicial (motor y modelos)
-    setup_jobs: dict[str, modelslib.Job] = {}
+    setup_jobs = runtime.jobs
 
     def setup_info() -> dict:
         sup = runtime.supervisor
@@ -249,6 +249,13 @@ def build_web_app(cfg: Config, store: Store, embedder: Embedder, reranker: Reran
             sup.reconcile()                    # arranca el llama-server en cuanto hay modelo y motor
         setup_jobs[kind] = modelslib.Job(kind, Path(comp["path"]), on_done=done).start()
         return JSONResponse(setup_info())
+
+    async def model_accept(_: Request) -> Response:
+        """Acepta el modelo de embeddings actual como el del índice y recalcula los vectores desde el texto guardado."""
+        if not embedder.enabled or embedder.state() not in ("mismatch", "ok"):
+            return _bad("no hay un modelo local que aceptar")
+        started = await anyio.to_thread.run_sync(embedder.reembed_all)
+        return JSONResponse({"started": started, "model": embedder.info()})
 
     async def setup_recheck(_: Request) -> Response:
         sup = runtime.supervisor
@@ -308,6 +315,7 @@ def build_web_app(cfg: Config, store: Store, embedder: Embedder, reranker: Reran
                     "embeddings": embedder.model if embedder.enabled else None,
                     "reranker": reranker.url if reranker.enabled else (cfg.rerank_note or "desactivado"),
                     "reranker_on": bool(reranker.enabled),
+                    "model": embedder.info(),
                 },
                 "limits": {"max_mb": cfg.web_max_mb, "extensions": list(ALLOWED_EXT),
                            "photo_extensions": list(photolib.PHOTO_EXT), "photo_max_px": cfg.photo_max_px,
@@ -792,6 +800,7 @@ def build_web_app(cfg: Config, store: Store, embedder: Embedder, reranker: Reran
         Route("/api/reprocess-file/{name}", reprocess_file, methods=["POST"]),
         Route("/api/reprocess-all", reprocess_all, methods=["POST"]),
         Route("/api/reset-db", reset_db, methods=["POST"]),
+        Route("/api/model/accept", model_accept, methods=["POST"]),
         Route("/api/failed-log/{name}", get_failed_log, methods=["GET"]),
         Route("/api/failed-log/{name}", delete_failed_log, methods=["DELETE"]),
         Route("/files/{doc_id}/ocr", get_ocr_file),

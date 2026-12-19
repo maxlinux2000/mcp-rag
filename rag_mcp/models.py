@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import threading
+import time
 import urllib.request
 from pathlib import Path
 
@@ -23,6 +24,16 @@ def is_gguf(p: Path) -> bool:
             return f.read(4) == b"GGUF"
     except OSError:
         return False
+
+
+def fingerprint(path: Path) -> tuple[int, str]:
+    """(tamaño en bytes, sha256 en hex) de un fichero. 635 MB tardan unos segundos: quien llama lo cachea por (tamaño, fecha)."""
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(8 << 20):
+            h.update(chunk)
+    return path.stat().st_size, h.hexdigest()
 
 
 def download(url: str, dest: Path, validate=None, progress=None, cancel: threading.Event | None = None) -> str | None:
@@ -76,6 +87,7 @@ class Job:
         self.done_bytes, self.total_bytes = 0, 0
         self.error: str | None = None
         self.finished = False
+        self.ended = 0.0           # time.monotonic() al terminar (para espaciar reintentos)
         self.cancel = threading.Event()
         self.thread = threading.Thread(target=self._run, name=f"download-{kind}", daemon=True)
 
@@ -90,6 +102,7 @@ class Job:
         try:
             self.error = fetch_model(self.kind, self.target, self._progress, self.cancel)
         finally:
+            self.ended = time.monotonic()
             self.finished = True
             if self.error is None and self.on_done:
                 try:

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "rag",
-  "version": "0.13.1",
+  "version": "0.15.0",
   "name": {
     "es": "RAG local (documentos)",
     "en": "Local RAG (documents)",
@@ -185,15 +185,6 @@
       }
     ]
   },
-  "setup": {
-    "needed": true,
-    "summary": {
-      "es": "Descargar el modelo de búsqueda semántica (~0,6 GB; el reranker, ~0,6 GB más, solo con GPU)",
-      "en": "Download the semantic search model (~0.6 GB; the reranker, ~0.6 GB more, only with a GPU)",
-      "fr": "Télécharger le modèle de recherche sémantique (~0,6 Go ; le reranker, ~0,6 Go de plus, seulement avec GPU)",
-      "it": "Scaricare il modello di ricerca semantica (~0,6 GB; il reranker, ~0,6 GB in più, solo con GPU)"
-    }
-  },
   "permissions": {
     "network": {
       "es": "Solo para descargar los modelos de búsqueda (Hugging Face) durante la configuración inicial y las dependencias de Python al instalar. Después funciona sin conexión y solo escucha en 127.0.0.1.",
@@ -236,5 +227,20 @@
     ]
   },
   "license": "AGPL-3.0-or-later",
-  "homepage": "https://github.com/maxlinux2000/mcp-rag"
+  "homepage": "https://github.com/maxlinux2000/mcp-rag",
+  "downloads": [
+    {
+      "id": "bge-m3",
+      "label": {
+        "es": "Modelo de búsqueda semántica (bge-m3)",
+        "en": "Semantic search model (bge-m3)",
+        "fr": "Modèle de recherche sémantique (bge-m3)",
+        "it": "Modello di ricerca semantica (bge-m3)"
+      },
+      "urls": [
+        "https://huggingface.co/gpustack/bge-m3-GGUF/resolve/main/bge-m3-Q8_0.gguf"
+      ],
+      "dest": "{models}/bge-m3/bge-m3-Q8_0.gguf"
+    }
+  ]
 }

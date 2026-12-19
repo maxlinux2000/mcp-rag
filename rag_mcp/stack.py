@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 from . import mcpjson, runtime
+from . import models
 from .models import is_gguf
 from .platform_util import IS_WINDOWS, apply_env_file, find_llama_server
 
@@ -216,11 +217,32 @@ class Supervisor:
                 ch = Child(name, self._prepare(kind, env_var, default, path), self.log_dir)
                 self.children[kind] = ch
                 threading.Thread(target=ch.run, name=name, daemon=True).start()
+        self.auto_download()
         sig = (self.status()["pending"], tuple(sorted(self.children)))
         if sig != self._sig:
             first, self._sig = self._sig is None, sig
             if runtime.on_setup_change and not first:
                 runtime.on_setup_change()
+
+    RETRY_AFTER = 300.0        # s entre reintentos si falla la descarga automática
+
+    def auto_download(self) -> None:
+        """Baja sin preguntar los modelos que se quieren y faltan: bge-m3 siempre; el reranker solo si está activado
+        (el instalador lo activa únicamente con hardware que lo soporta). Sin red o con error reintenta cada 5 min.
+        RAG_AUTO_DOWNLOAD=0 lo desactiva (queda el botón de la configuración inicial)."""
+        if os.environ.get("RAG_AUTO_DOWNLOAD", "1").lower() in ("0", "false", "off", "no", "none") or self.stopping.is_set():
+            return
+        for kind in ("embed", "rerank"):
+            if not wanted(kind):
+                continue
+            g = self.gguf(kind)
+            if not g or is_gguf(g):
+                continue
+            job = runtime.jobs.get(kind)
+            if job and (not job.finished or time.monotonic() - job.ended < self.RETRY_AFTER):
+                continue
+            log.info("descargando el modelo %s a %s", kind, g)
+            runtime.jobs[kind] = models.Job(kind, g, on_done=self.reconcile).start()
 
     def watch(self, every: float = 10.0) -> None:
         def loop():

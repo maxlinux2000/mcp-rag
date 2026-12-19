@@ -172,6 +172,7 @@ def llm_summary(cfg: Config, title: str, sample: str, language: str) -> tuple[st
 class Ingestor:
     def __init__(self, cfg: Config, store: Store, embedder: Embedder):
         self.cfg, self.store, self.embedder = cfg, store, embedder
+        embedder.attach(store)          # huella del modelo: los vectores se guardan con ella
         self.q: "queue.Queue[Path]" = queue.Queue()
         self.pending: set[Path] = set()
         self.deferred: dict[Path, float] = {}
@@ -384,7 +385,7 @@ class Ingestor:
         if dest_ocr is not None and dest_ocr.is_file():
             ocr_dest = unique_dest(self.cfg.processed, f"{dest.stem}.OCR.pdf")
         self.store.add_document(
-            {**doc, "doc_id": doc_id, "embed_model": self.embedder.model if self.embedder.enabled else "",
+            {**doc, "doc_id": doc_id, "embed_model": self.embedder.ident,
              "size_bytes": path.stat().st_size, "stored_name": dest.name, "kind": kind,
              "ocr_name": ocr_dest.name if ocr_dest else None},
             chunks,

@@ -23,7 +23,7 @@ Documentación técnica completa: [docs/referencia.md](docs/referencia.md) (en e
 
 En KASAII: **Tienda → 📚 RAG local (documentos) → Instalar**. La instalación es ligera (código y dependencias, unos minutos) y no pide contraseña ni abre un terminal.
 
-Al terminar, la pestaña 📚 RAG aparece con ⚙: ahí se descarga el modelo de búsqueda semántica (ver «Configuración inicial»). KASAII arranca y para el servidor; no crea servicios.
+KASAII descarga también el modelo de búsqueda semántica (bge-m3, ~0,6 GB) en la misma cola, con barra de progreso, y no hay nada más que configurar. KASAII arranca y para el servidor; no crea servicios.
 
 Lo que KASAII ejecuta por ti:
 
@@ -52,13 +52,15 @@ Después abre KASAII o ejecuta `~/IA/MCP/rag/start-mcp-rag.sh` (Windows: `start-
 
 ## Configuración inicial
 
-La primera vez falta el motor de búsqueda semántica o su modelo, y el servidor lo indica con **⚙ Configuración inicial** (`/setup`):
+Normalmente no hay nada que hacer: el modelo ya viene descargado. Si falta el motor o el modelo, el servidor lo indica con **⚙ Configuración inicial** (`/setup`):
 
 1. **Motor `llama-server`** (llama.cpp): lo trae KASAII. Se busca en cada arranque (`LLAMA_SERVER` → `KASAII_LLAMA_SERVER` → motor de KASAII → `~/IA/llama.cpp` → PATH) y se detecta solo cuando aparece.
-2. **Modelo bge-m3** (~0,6 GB, licencia MIT): botón «Descargar» con barra de progreso. Si hay una GPU utilizable, también el reranker bge-reranker-v2-m3 (~0,6 GB, Apache-2.0).
+2. **Modelo bge-m3** (~0,6 GB, licencia MIT): si no está en su sitio, el servidor lo descarga solo al arrancar, sin preguntar (con progreso en esa pantalla; si falla, reintenta cada 5 minutos; `RAG_AUTO_DOWNLOAD=0` lo desactiva). El reranker bge-reranker-v2-m3 (~0,6 GB, Apache-2.0) es opcional y solo con GPU: botón «Descargar».
 3. Al terminar, el servidor arranca su `llama-server` (en un puerto libre) y la pantalla de configuración desaparece sola.
 
 Mientras tanto la búsqueda por palabras clave ya funciona. Si no quieres búsqueda semántica, pon `RAG_EMBED_MODEL=none` en `config.env`.
+
+**Huella del modelo:** el índice se asocia al modelo que lo creó (tamaño y sha256 del fichero). Si el fichero del modelo cambia (por ejemplo, una versión nueva), el servidor lo avisa, desactiva la búsqueda semántica (la de palabras clave sigue) y ofrece «Recalcular vectores con este modelo», sin repetir el OCR.
 
 ## Herramientas
 

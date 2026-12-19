@@ -76,7 +76,9 @@ UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 OLD_DATA="${XDG_DATA_HOME:-$HOME/.local/share}/rag-mcp"
 
 WITH_SERVICE=0
-WITH_MODELS=0            # instalación ligera: los modelos se descargan desde la web (configuración inicial); --models los baja aquí
+WITH_EMBED=1             # el modelo de embeddings (bge-m3) se baja siempre que falte, sin preguntar; con KASAII=1 lo baja KASAII (downloads de kasaii.json) y, si no, el propio servidor al arrancar
+[[ "${KASAII:-}" == "1" ]] && WITH_EMBED=0
+WITH_MODELS=0            # --models: baja los modelos aunque sea con KASAII=1 (el reranker, solo si el hardware lo soporta)
 UNINSTALL=0
 PURGE=0
 RERANKER_MODE="auto"   # auto | on | off
@@ -104,7 +106,8 @@ usage() {
 Uso: $0 [opciones]
   --home DIR     carpeta del servidor (def. $MCP_DIR; KASAII la pasa como {target} = IA_DIR/MCP/<carpeta>)
   -y, --yes      no interactivo: sin preguntas ni sudo (KASAII=1 lo implica)
-  --no-models    no descarga modelos (usa los que ya existan en $MODELS_DIR)
+  --no-models    no descarga ningún modelo (usa los que ya existan en $MODELS_DIR; el servidor bajará bge-m3 al arrancar)
+  --models       baja los modelos aunque se instale con KASAII=1 (el reranker solo si el hardware lo soporta)
   --service      crea y activa un servicio systemd de usuario (solo si NO usas KASAII, que arranca el servidor él mismo)
   --no-service   se acepta por compatibilidad; no hace nada (es el comportamiento por defecto)
   --with-reranker  fuerza el reranker aunque no se detecte GPU
@@ -127,8 +130,8 @@ while [[ $# -gt 0 ]]; do
         --home)       HOME_ARG="${1:-}"; [[ $# -gt 0 ]] && shift ;;
         --home=*)     HOME_ARG="${arg#--home=}" ;;
         -y|--yes)     ASSUME_YES=1 ;;
-        --no-models)  WITH_MODELS=0 ;;
-        --models)     WITH_MODELS=1 ;;
+        --no-models)  WITH_MODELS=0; WITH_EMBED=0 ;;
+        --models)     WITH_MODELS=1; WITH_EMBED=1 ;;
         --service)    WITH_SERVICE=1 ;;
         --no-service) ;;                       # compatibilidad: ya es el comportamiento por defecto
         --with-reranker) RERANKER_MODE="on" ;;
@@ -203,7 +206,7 @@ info "$(T inst.python v="$("$PYTHON" --version)")"
 "$PYTHON" -c 'import venv, ensurepip' >/dev/null 2>&1 \
     || die "$(T inst.no_venv)"
 
-if [[ $WITH_MODELS -eq 1 ]] && ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
+if [[ $WITH_MODELS -eq 1 || $WITH_EMBED -eq 1 ]] && ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
     die "$(T inst.no_curl)"
 fi
 
@@ -380,7 +383,7 @@ ensure_model() {   # ensure_model NOMBRE DIR FICHERO FUENTES…
     if is_gguf "$dir/$file"; then
         info "$(T inst.model_present name="$name" path="$dir/$file")"; return 0
     fi
-    [[ $WITH_MODELS -eq 1 ]] || { info "$(T inst.model_later name="$name")"; return 1; }
+    [[ $DL_ALLOWED -eq 1 ]] || { info "$(T inst.model_later name="$name")"; return 1; }
     for src in "$@"; do
         repo="${src%%|*}"; rfile="${src##*|}"
         info "$(T inst.model_downloading name="$name" repo="$repo" file="$rfile")"
@@ -393,16 +396,18 @@ ensure_model() {   # ensure_model NOMBRE DIR FICHERO FUENTES…
     return 1
 }
 
-if [[ $WITH_MODELS -eq 1 ]]; then
+if [[ $WITH_MODELS -eq 1 || $WITH_EMBED -eq 1 ]]; then
     free_kb="$(df -Pk "$IA_HOME" 2>/dev/null | awk 'NR==2{print $4}')"
     if [[ -n "${free_kb:-}" && "$free_kb" -lt 1600000 ]]; then
         warn "$(T inst.low_space dir="$IA_HOME")"
     fi
 fi
 HAVE_EMBED=0; HAVE_RERANK=0
+DL_ALLOWED=$WITH_EMBED
 if ensure_model "bge-m3 (embeddings)" "$EMBED_DIR" "$EMBED_FILE" "${EMBED_SOURCES[@]}"; then HAVE_EMBED=1; fi
 if [[ $RERANK_ENABLED -eq 1 ]]; then
     mkdir -p "$RERANK_DIR"
+    DL_ALLOWED=$WITH_EMBED     # el reranker solo llega aquí si el hardware lo soporta (RERANK_ENABLED)
     if ensure_model "bge-reranker-v2-m3 (reranking)" "$RERANK_DIR" "$RERANK_FILE" "${RERANK_SOURCES[@]}"; then
         HAVE_RERANK=1
     else

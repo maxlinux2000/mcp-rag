@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Target <carpeta> -NoService
 # Prepara Python, Tesseract (OCR) y llama.cpp con winget (solo en modo interactivo) y ejecuta install.py.
 #
-#   install.ps1 [-Target <carpeta>] [-NoService] [-Yes] [--no-winget] [opciones de install.py: --models
+#   install.ps1 [-Target <carpeta>] [-NoService] [-Yes] [-NoModels] [--no-winget] [opciones de install.py: --models
 #               --with-reranker --no-reranker --no-web --service --uninstall [--purge]]
 #
 # Con KASAII=1 (o -Yes) no se ejecuta winget (pediria permisos de administrador): si falta algo, se avisa en el README.
@@ -15,6 +15,7 @@ param(
     [Alias('Home')] [string]$Target = '',
     [switch]$NoService,
     [switch]$Yes,
+    [switch]$NoModels,
     [Parameter(ValueFromRemainingArguments = $true)] [string[]]$More
 )
 $ErrorActionPreference = 'Stop'
@@ -55,6 +56,7 @@ foreach ($a in $More) {
 }
 if ($Target) { $rest += @('--home', $Target) }
 if ($NoService) { $rest += '--no-service' }
+if ($NoModels) { $rest += '--no-models' }
 if ($noninteractive) { $rest += '-y' }
 $uninstall = $rest -contains '--uninstall'
 

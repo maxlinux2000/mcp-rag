@@ -23,7 +23,7 @@ Documentation technique complète : [docs/referencia.md](docs/referencia.md) (en
 
 Dans KASAII : **Boutique → 📚 RAG local (documents) → Installer**. L'installation est légère (code et dépendances, quelques minutes) et ne demande jamais de mot de passe ni d'ouvrir un terminal.
 
-À la fin, l'onglet 📚 RAG apparaît avec ⚙ : c'est là que se télécharge le modèle de recherche sémantique (voir « Configuration initiale »). KASAII démarre et arrête le serveur ; il ne crée aucun service.
+KASAII télécharge aussi le modèle de recherche sémantique (bge-m3, ~0,6 Go) dans la même file, avec barre de progression : il n'y a rien d'autre à configurer. KASAII démarre et arrête le serveur ; il ne crée aucun service.
 
 Ce que KASAII exécute pour vous :
 
@@ -52,13 +52,15 @@ Ensuite, ouvrez KASAII ou lancez `~/IA/MCP/rag/start-mcp-rag.sh` (Windows : `sta
 
 ## Configuration initiale
 
-La première fois, le moteur de recherche sémantique ou son modèle manque, et le serveur l'indique avec **⚙ Configuration initiale** (`/setup`) :
+Normalement il n'y a rien à faire : le modèle est déjà téléchargé. Si le moteur ou le modèle manque, le serveur l'indique avec **⚙ Configuration initiale** (`/setup`) :
 
 1. **Moteur `llama-server`** (llama.cpp) : KASAII le fournit. Il est recherché à chaque démarrage (`LLAMA_SERVER` → `KASAII_LLAMA_SERVER` → moteur de KASAII → `~/IA/llama.cpp` → PATH) et détecté automatiquement dès qu'il apparaît.
-2. **Modèle bge-m3** (~0,6 Go, licence MIT) : bouton « Télécharger » avec barre de progression. Avec un GPU utilisable, aussi le reranker bge-reranker-v2-m3 (~0,6 Go, Apache-2.0).
+2. **Modèle bge-m3** (~0,6 Go, licence MIT) : s'il n'est pas en place, le serveur le télécharge tout seul au démarrage, sans rien demander (avec la progression sur cet écran ; en cas d'échec, il réessaie toutes les 5 minutes ; `RAG_AUTO_DOWNLOAD=0` le désactive). Le reranker bge-reranker-v2-m3 (~0,6 Go, Apache-2.0) est facultatif et réservé aux GPU : bouton « Télécharger ».
 3. Ensuite, le serveur démarre son `llama-server` (sur un port libre) et l'écran de configuration disparaît tout seul.
 
 La recherche par mots-clés fonctionne déjà entre-temps. Si vous ne voulez pas de recherche sémantique, mettez `RAG_EMBED_MODEL=none` dans `config.env`.
+
+**Empreinte du modèle :** l'index est lié au modèle qui l'a créé (taille et sha256 du fichier). Si le fichier du modèle change (une nouvelle version, par exemple), le serveur le signale, désactive la recherche sémantique (celle par mots-clés reste active) et propose « Recalculer les vecteurs avec ce modèle », sans refaire l'OCR.
 
 ## Outils
 

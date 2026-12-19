@@ -69,6 +69,7 @@ label.chk{display:inline-flex;align-items:center;gap:.3rem;font-size:13px;white-
 hr.sep{border:0;border-top:2px solid var(--line);margin:.4rem 0}
 .setuponly main>section:not(#setup),.setuponly main>hr{display:none}
 #setup{border-left:4px solid var(--warn)}#setup .row{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:.5rem 0}#setup .row .pbar{width:240px}
+#modelcard{border-left:4px solid var(--bad)}#modelcard p{margin:.3rem 0}
 #setup .ok{color:var(--ok)}#setup p{margin:.3rem 0}
 </style>
 </head>
@@ -76,6 +77,7 @@ hr.sep{border:0;border-top:2px solid var(--line);margin:.4rem 0}
 <header class="top"><h1 data-i="title">RAG · Biblioteca</h1><div class="chips" id="chips"></div></header>
 <main>
   <section class="card" id="setup" hidden></section>
+  <section class="card" id="modelcard" hidden></section>
   <section class="card">
     <h2 data-i="search.h">Buscar</h2>
     <form class="search" id="sform"><input id="q" data-i-ph="search.ph" autocomplete="off">
@@ -235,6 +237,7 @@ function render(d) {
     el("span", { class: "chip" + (d.ocr_engine ? "" : " err"), title: t("chip.ocr.tip") }, t("chip.ocr", { engine: d.ocr_engine || t("chip.ocr.none") })));
 
   renderSetup(d.setup);
+  renderModel(d.search.model, d.stats.documents);
   renderPhotos(d.photos || [], d.limits);
 
   $("n-inbox").textContent = d.inbox.length ? `(${d.inbox.length})` : "";
@@ -371,6 +374,27 @@ async function refresh(force) {
 /* ------------------------- configuración inicial (motor y modelos) ------------------------- */
 const SETUP_ONLY = location.pathname === "/setup";
 if (SETUP_ONLY) document.documentElement.classList.add("setuponly");
+function renderModel(m, ndocs) {
+  const box = $("modelcard");
+  const rb = m && m.reembed;
+  if (!m || (m.state !== "mismatch" && !(rb && (rb.running || rb.error)))) { box.hidden = true; return; }
+  box.hidden = false;
+  const rows = [el("h2", {}, "⚠ " + t("model.h"))];
+  if (m.state === "mismatch") {
+    rows.push(el("p", {}, t("model.p", { cur: m.fingerprint || "?", old: m.index_fingerprint || "?" })), el("p", { class: "mut" }, t("model.p2")),
+      el("div", { class: "row" }, el("button", { class: "pri", onclick: () => recomputeVectors(ndocs) }, t("model.recalc"))));
+  }
+  if (rb && rb.running) rows.push(el("p", {}, t("model.progress", { done: rb.done, total: rb.total })));
+  if (rb && rb.error) rows.push(el("p", { class: "err" }, t("model.error", { e: rb.error })));
+  box.replaceChildren(...rows);
+}
+async function recomputeVectors(n) {
+  const go = await ask({ title: t("model.confirm.title"), confirmLabel: t("model.recalc"), danger: false,
+    paras: [t("model.confirm.p", { n })], bullets: [t("model.confirm.b1"), t("model.confirm.b2")] });
+  if (!go) return;
+  try { await post("/api/model/accept"); toast(t("model.started")); } catch (e) { toast(t("toast.fail", { e: e.message })); }
+  refresh(true);
+}
 async function setupPost(path) { try { await api(path, { method: "POST" }); } catch (e) { toast(e.message); } refresh(true); }
 function renderSetup(su) {
   const box = $("setup");

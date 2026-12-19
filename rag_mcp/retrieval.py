@@ -49,7 +49,11 @@ def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, qu
     """extras=True (interfaz web): añade por resultado `kind`, `char_start`, `char_end` y su propia `confidence`."""
     notes: list[str] = []
     qvec = None
-    if embedder.enabled:
+    if embedder.enabled and embedder.store is None:
+        embedder.attach(store)
+    if embedder.enabled and embedder.mismatch:
+        notes.append(i18n.t("note.modelchanged", lang))
+    elif embedder.enabled:
         try:
             qvec = embedder.embed([query], kind="query")[0]
         except (EmbeddingUnavailable, EmbeddingFailed) as exc:
@@ -59,7 +63,7 @@ def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, qu
         notes.append(i18n.t("note.noemb", lang))
 
     pool = max(cfg.rerank_pool, top_k) if reranker.enabled else max(top_k * 2, 20)
-    cands = store.search(query, qvec, embedder.model, pool, language, filename, doc_id, cfg.or_weight)
+    cands = store.search(query, qvec, embedder.ident, pool, language, filename, doc_id, cfg.or_weight)
 
     # Umbral semántico: quita lo que no contiene (casi) todos los términos y se parece poco.
     # Si no quedara nada se conservan los candidatos (y la confianza lo reflejará).

@@ -146,6 +146,7 @@ def build_server(cfg: Config, store: Store, embedder: Embedder, ingestor: Ingest
             return {
                 **store.stats(),
                 "embeddings": embedder.model if embedder.enabled else "disabled (keyword search only)",
+                "embeddings_state": embedder.info() if embedder.enabled else None,
                 "reranker": reranker.url if reranker.enabled else (cfg.rerank_note or "disabled"),
                 "ingest": ingestor.status(),
             }

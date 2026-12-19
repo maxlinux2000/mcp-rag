@@ -352,8 +352,8 @@ def reexec_with_kasaii_python() -> None:
 def main() -> None:
     reexec_with_kasaii_python()
     ap = argparse.ArgumentParser(description="Instalador multiplataforma de rag-mcp")
-    ap.add_argument("--no-models", action="store_true", help="se acepta por compatibilidad (ya es lo habitual)")
-    ap.add_argument("--models", action="store_true", help="descarga aquí los modelos (por defecto se bajan desde la web de configuración inicial)")
+    ap.add_argument("--no-models", action="store_true", help="no descarga ningún modelo (el servidor bajará bge-m3 al arrancar)")
+    ap.add_argument("--models", action="store_true", help="descarga los modelos aunque sea con KASAII=1 (bge-m3 se baja siempre; el reranker, solo si el hardware lo soporta)")
     ap.add_argument("--service", action="store_true", help="crea un servicio nativo (solo si no usas KASAII)")
     ap.add_argument("--no-service", action="store_true", help="se acepta por compatibilidad; no hace nada")
     ap.add_argument("--with-reranker", action="store_true")
@@ -485,11 +485,12 @@ def main() -> None:
             note = why
             info(T("inst.rerank_off", note=note))
 
-    have_embed = ensure_model("bge-m3 (embeddings)", embed_dir, EMBED_FILE, EMBED_SOURCES, a.models and not a.no_models)
+    have_embed = ensure_model("bge-m3 (embeddings)", embed_dir, EMBED_FILE, EMBED_SOURCES,
+                              not a.no_models and (a.models or os.environ.get("KASAII") != "1"))
     have_rerank = False
     if rerank_on:
         have_rerank = ensure_model("bge-reranker-v2-m3 (reranking)", rerank_dir, RERANK_FILE, RERANK_SOURCES,
-                                   a.models and not a.no_models)
+                                   not a.no_models and (a.models or os.environ.get("KASAII") != "1"))
         if not have_rerank:
             note = "reranker model not available - rerank disabled"
 

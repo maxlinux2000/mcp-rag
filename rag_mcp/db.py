@@ -159,6 +159,39 @@ class Store:
         r = self.conn().execute("SELECT v FROM meta WHERE k='gen'").fetchone()
         return int(r["v"]) if r else 0
 
+    # -- meta y re-embedding ------------------------------------------------
+    def meta_get(self, k: str) -> str | None:
+        r = self.conn().execute("SELECT v FROM meta WHERE k=?", (k,)).fetchone()
+        return r["v"] if r else None
+
+    def meta_set(self, k: str, v: str) -> None:
+        c = self.conn()
+        c.execute("INSERT INTO meta(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, v))
+        c.commit()
+
+    def rename_embed_model(self, old: str, new: str) -> int:
+        c = self.conn()
+        n = c.execute("UPDATE docs SET embed_model=? WHERE embed_model=?", (new, old)).rowcount
+        self._bump(c)
+        c.commit()
+        return n
+
+    def docs_to_reembed(self, ident: str) -> list[str]:
+        rows = self.conn().execute("SELECT doc_id FROM docs WHERE COALESCE(embed_model,'') <> ?", (ident,)).fetchall()
+        return [r["doc_id"] for r in rows]
+
+    def chunk_texts(self, doc_id: str) -> list[tuple[int, str]]:
+        return [(r["id"], r["text"]) for r in
+                self.conn().execute("SELECT id, text FROM chunks WHERE doc_id=? ORDER BY idx", (doc_id,)).fetchall()]
+
+    def set_embeddings(self, doc_id: str, ident: str, ids: list[int], vecs) -> None:
+        c = self.conn()
+        c.executemany("UPDATE chunks SET emb=? WHERE id=?",
+                      [(np.asarray(v, dtype=np.float32).tobytes(), i) for i, v in zip(ids, vecs)])
+        c.execute("UPDATE docs SET embed_model=? WHERE doc_id=?", (ident, doc_id))
+        self._bump(c)
+        c.commit()
+
     # -- escritura --------------------------------------------------------
     def has_doc(self, doc_id: str) -> bool:
         return self.conn().execute("SELECT 1 FROM docs WHERE doc_id=?", (doc_id,)).fetchone() is not None
