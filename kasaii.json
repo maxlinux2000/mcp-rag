@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "rag",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "name": {
     "es": "RAG local (documentos)",
     "en": "Local RAG (documents)",

@@ -93,7 +93,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Target <carpeta> -NoServic
 - **Instalación ligera**: no descarga modelos. Si falta el motor `llama-server` o el modelo de embeddings (~0,6 GB; el
   reranker, ~0,6 GB más, solo con GPU), el servidor escribe `setup_url` en `mcp.json` y la web ofrece una «Configuración
   inicial» con el botón de descarga y su progreso (ver «Motor y modelos»). Al terminar, quita `setup_url` solo.
-- Versiones: etiqueta de git `v0.15.0` = `version` de `kasaii.json` = `pyproject.toml`.
+- Versiones: etiqueta de git `v0.16.0` = `version` de `kasaii.json` = `pyproject.toml`.
 
 ## macOS y Windows
 
@@ -431,3 +431,13 @@ antiguo con el nombre a secas se adopta con la huella del modelo que haya en ese
 - `get_status` y `/api/status` muestran `state`, la huella actual y la del índice.
 
 El reranker no necesita huella: no guarda nada en el índice.
+
+## Fragmentación de PDF (0.16)
+
+- **Orden de lectura**: los bloques de cada página se ordenan con un corte XY recursivo (bandas horizontales, luego columnas de izquierda a derecha); el texto rotado (márgenes) se descarta. Las líneas consecutivas de una misma columna se unen en párrafos (importante para las capas de texto del OCR, que vienen línea a línea).
+- **Cabeceras corrientes** (nombre repetido en la banda superior de ≥ la mitad de las páginas) se eliminan.
+- **Secciones jerárquicas** «entrada › subsección»: entrada = encabezado grande (p. ej. «Mentha x piperita (Labiadas) — MENTA, MENTA PIPERITA»), subsección = encabezado menor o etiqueta en mayúsculas («EFECTOS PRINCIPALES»). La sección se antepone al texto que se vectoriza.
+- **Fragmentos pequeños**: los de menos de `RAG_CHUNK_MIN_CHARS` (250) se unen al siguiente de la misma entrada.
+- **Título**: se descartan los títulos de metadatos que son nombres de fichero de maquetación (`.indd`…), «Untitled», listas de especies pegadas o basura; se usa el nombre del fichero.
+- **Respuestas**: cada resultado cortado a media frase lleva `truncated: true`; los resultados de menos de 150 caracteres incluyen el fragmento siguiente (`after`); repetir la misma consulta en 60 s añade un aviso (`warning`).
+- Para aplicar la nueva fragmentación a PDF ya indexados: «Re-procesar» en la interfaz web.

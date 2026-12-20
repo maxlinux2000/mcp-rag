@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 import ipaddress
 import logging
 import re
@@ -49,6 +50,9 @@ Rules:
   answer from that content (rephrase or say it is not recorded); with "medium" check that the text
   answers exactly what was asked.
 - Always cite file and page."""
+
+
+_recent: dict = {}   # consultas recientes (detección de repeticiones)
 
 
 def build_server(cfg: Config, store: Store, embedder: Embedder, ingestor: Ingestor) -> FastMCP:
@@ -98,7 +102,8 @@ def build_server(cfg: Config, store: Store, embedder: Embedder, ingestor: Ingest
         query: free text in any language. top_k: 1-30.
         language: restrict to passages in that language (es, en, ca…).
         filename: filter by file name (substring). doc_id: restrict to one document.
-        around: 0-3; adds to each result the N neighbouring passages (before/after) of the same document."""
+        around: 0-3; adds to each result the N neighbouring passages (before/after) of the same document.
+        A result with `truncated: true` starts or ends mid-sentence: use `around` or get_document_sections to read it in context."""
         top_k = max(1, min(top_k, 30))
         around = max(0, min(around, 3))
         if not query.strip():
@@ -107,7 +112,19 @@ def build_server(cfg: Config, store: Store, embedder: Embedder, ingestor: Ingest
         def run() -> dict:
             return retrieval.search(cfg, store, embedder, reranker, query, top_k, language, filename, doc_id, around, lang="en")
 
-        return await asyncio.to_thread(run)
+        key = (query.strip().lower(), top_k, language, filename, doc_id, around)
+        now = time.monotonic()
+        repeated = now - _recent.get(key, -1e9) < 60
+        _recent[key] = now
+        if len(_recent) > 200:
+            for k in [k for k, t in _recent.items() if now - t > 60]:
+                _recent.pop(k, None)
+        out = await asyncio.to_thread(run)
+        if repeated:
+            msg = ("This exact query was just run: repeating it returns the same passages. "
+                   "Rephrase it, use `around` or get_document_sections, or answer with what you already have.")
+            out["warning"] = (out.get("warning", "") + " " + msg).strip()
+        return out
 
     @mcp.tool()
     async def get_document_sections(

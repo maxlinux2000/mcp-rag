@@ -43,6 +43,15 @@ def confidence(cfg: Config, top: dict | None) -> tuple[str, dict]:
     return "medium", sig
 
 
+SHORT_CHARS = 150
+
+
+def _cut(text: str) -> bool:
+    """¿El fragmento empieza o acaba a media frase? (para que el modelo lo lea en contexto)."""
+    t = text.strip()
+    return bool(t) and (t[0].islower() or t[-1] not in ".!?:;)»\"”…")
+
+
 def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, query: str,
            top_k: int = 8, language: str | None = None, filename: str | None = None,
            doc_id: str | None = None, around: int = 0, extras: bool = False, lang: str | None = None) -> dict:
@@ -93,6 +102,10 @@ def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, qu
         r["rank"] = n
         if around > 0:
             r["before"], r["after"] = store.neighbors(r["_doc_id"], r["_idx"], around)
+        elif len(r["text"]) < SHORT_CHARS:                # un fragmento diminuto no dice nada solo: se añade el siguiente
+            r["after"] = store.neighbors(r["_doc_id"], r["_idx"], 1)[1]
+        if _cut(r["text"]):
+            r["truncated"] = True
         r.pop("_doc_id", None)
         r.pop("_idx", None)
         kind, start, end = r.pop("_kind", "pdf"), r.pop("_start", None), r.pop("_end", None)

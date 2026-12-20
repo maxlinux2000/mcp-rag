@@ -136,6 +136,21 @@ def keywords(text: str, n: int = 12) -> list[str]:
     return [w for w, _ in Counter(w for w in words if w not in _STOP).most_common(n)]
 
 
+_BAD_TITLE = re.compile(r"(?i)\.(indd|qxd|pmd|pdf|docx?|odt|pub|ai|psd|tex|rtf)\b|^(untitled|sin t[ií]tulo|document\d*|microsoft word|slide \d+)|^registro de cambios$|^[\w.\-]+$")
+
+
+def clean_title(raw: str, path: Path) -> str:
+    """Título de los metadatos del PDF si parece un título; si es un nombre de fichero de la maquetación, una lista de
+    especies pegadas o basura, el nombre del fichero (sin extensión ni sufijos de proceso)."""
+    t = re.sub(r"\s+", " ", raw or "").strip()
+    junk = (len(t) < 4 or bool(_BAD_TITLE.search(t)) or len(re.findall(r"\s\+\W?\s", t)) >= 2
+            or sum(c.isalpha() for c in t) < 0.5 * len(t))
+    if not junk:
+        return t[:200]
+    stem = re.sub(r"(?i)[._ -]*(ocr|versi[oó]n|pdfdrive[\w ]*|pdf)\b", "", path.stem)
+    return re.sub(r"[_]+", " ", stem).strip(" .-_") or path.stem
+
+
 def llm_summary(cfg: Config, title: str, sample: str, language: str) -> tuple[str, list[str]] | None:
     """Resumen y temas con un LLM local vía /v1/chat/completions (llama-server). Opcional."""
     if not cfg.summary_url:
@@ -341,9 +356,7 @@ class Ingestor:
         language = by_chars.most_common(1)[0][0]
 
         full = "\n".join(c["text"] for c in chunks)
-        title = (meta.get("title") or "").strip()
-        if len(title) < 4:
-            title = re.sub(r"^#+\s*", "", chunks[0]["text"].split("\n")[0])[:120].strip() or path.stem
+        title = clean_title(meta.get("title") or "", path)
 
         # embeddings (si fallan de forma temporal, el PDF se queda en inbox y se reintenta).
         # Se embebe «título — sección» + texto para que un fragmento sin contexto propio se ubique
