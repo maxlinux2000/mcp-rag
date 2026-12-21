@@ -93,7 +93,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Target <carpeta> -NoServic
 - **Instalación ligera**: no descarga modelos. Si falta el motor `llama-server` o el modelo de embeddings (~0,6 GB; el
   reranker, ~0,6 GB más, solo con GPU), el servidor escribe `setup_url` en `mcp.json` y la web ofrece una «Configuración
   inicial» con el botón de descarga y su progreso (ver «Motor y modelos»). Al terminar, quita `setup_url` solo.
-- Versiones: etiqueta de git `v0.17.0` = `version` de `kasaii.json` = `pyproject.toml`.
+- Versiones: etiqueta de git `v0.17.1` = `version` de `kasaii.json` = `pyproject.toml`.
 
 ## macOS y Windows
 
@@ -470,3 +470,7 @@ language: en
 - En la interfaz web el resultado se muestra como «▶ 00:12:30» y el clic abre el vídeo.
 - Para que `open_url` exista hace falta `video_url` en la cabecera; sin él solo se usa `source_url`.
 - Pestaña de KASAII: `display_name` por defecto = «DOC» (la instalación existente con el nombre largo se actualiza sola; un nombre personalizado se respeta).
+
+## Selección múltiple (0.17.1)
+
+En la lista de documentos procesados cada fila tiene una casilla (y la cabecera selecciona/deselecciona todo). Los botones «Re-procesar seleccionados (n)» y «Borrar seleccionados (n)» actúan en cadena, uno tras otro, con una ventana de confirmación que lista los nombres. La selección se conserva al refrescar la lista. Los que no tienen fichero no se re-procesan (se omiten y se avisa).

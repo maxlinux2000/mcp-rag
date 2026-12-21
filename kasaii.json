@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "rag",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "name": {
     "es": "DOC · Mis documentos para la IA",
     "en": "DOC · My documents for the AI",

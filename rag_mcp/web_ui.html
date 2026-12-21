@@ -37,7 +37,7 @@ progress{width:100%;height:8px}.err{color:var(--bad)}
 .high{color:var(--ok)}.medium{color:var(--warn)}.low{color:var(--bad)}.waiting{color:var(--mut)}.processing{color:var(--acc)}.retrying{color:var(--warn)}
 .kind{font-size:11px;text-transform:uppercase;color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 .3rem}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.4rem .5rem;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-weight:600;color:var(--mut);font-size:12px}td.r{text-align:right;white-space:nowrap}.mut{color:var(--mut)}.empty{color:var(--mut);padding:.4rem 0}
+th{font-weight:600;color:var(--mut);font-size:12px}td.r{text-align:right;white-space:nowrap}td.chk,th:first-child:has(#sel-all){width:1.6rem;padding-right:0}td.chk input,#sel-all{cursor:pointer;accent-color:var(--acc)}.mut{color:var(--mut)}.empty{color:var(--mut);padding:.4rem 0}
 pre.log{margin:.4rem 0 0;padding:.6rem;background:var(--bg);border:1px solid var(--line);border-radius:6px;max-height:260px;overflow:auto;white-space:pre-wrap;font-size:12px}
 .pbar{height:6px;margin-top:.3rem;min-width:120px;border-radius:3px;background:var(--line);display:flex;justify-content:flex-end;overflow:hidden}
 .pbar i{display:block;height:100%;width:0;background:var(--ok);transition:width 1.8s linear}
@@ -102,6 +102,8 @@ hr.sep{border:0;border-top:2px solid var(--line);margin:.4rem 0}
 
   <section class="card"><h2><span data-i="inbox.h"></span> <span class="n" id="n-inbox"></span></h2><div id="pjob"></div><div id="inbox"></div></section>
   <section class="card"><h2><span data-i="processed.h"></span> <span class="n" id="n-processed"></span><span class="grow"></span>
+    <button id="b-sel-re" disabled></button>
+    <button id="b-sel-del" class="del" disabled></button>
     <button id="b-all" data-i="reprocess_all" data-i-tip="reprocess_all.tip"></button>
     <button id="b-reset" class="del" data-i="reset" data-i-tip="reset.tip"></button></h2>
     <div id="processed"></div></section>
@@ -253,7 +255,10 @@ function render(d) {
 
   $("n-processed").textContent = d.processed.length ? `(${d.processed.length})` : "";
   $("processed").replaceChildren(!d.processed.length ? el("div", { class: "empty" }, t("empty.processed")) :
-    table([t("col.file"), t("col.pages"), t("col.chunks"), t("col.langs"), t("col.added"), ""], d.processed.map((f) => el("tr", {},
+    table([el("input", { type: "checkbox", id: "sel-all", "aria-label": t("sel.all"), title: t("sel.all"), onchange: (e) => selectAll(e.target.checked) }),
+      t("col.file"), t("col.pages"), t("col.chunks"), t("col.langs"), t("col.added"), ""], d.processed.map((f) => el("tr", {},
+      el("td", { class: "chk" }, el("input", { type: "checkbox", "aria-label": t("sel.one", { name: f.name }), checked: selected.has(selKey(f)),
+        onchange: (e) => toggleSel(f, e.target.checked) })),
       el("td", {}, el("span", { class: "kind" }, f.kind), " ",
         f.doc_id && !f.missing ? el("a", { href: f.kind === "pdf" ? "/files/" + f.doc_id : "/view/" + f.doc_id, target: "_blank", rel: "noopener" }, f.name) : f.name,
         f.ocr ? el("span", { class: "kind", title: t("ocr.tag.tip") }, "OCR") : null,
@@ -268,6 +273,10 @@ function render(d) {
         el("button", { class: "del", onclick: () => f.doc_id
           ? del("/api/processed/" + f.doc_id, f.name, f.ocr_file ? t("delete.warn_ocr", { ocr: f.ocr_name }) : t("delete.warn"))
           : del("/api/processed-file/" + encodeURIComponent(f.stored_name), f.name) }, t("delete"))))))));
+
+  const keys = new Set(d.processed.map(selKey));
+  for (const k of [...selected]) if (!keys.has(k)) selected.delete(k);          // ya no existen
+  updateSel();
 
   const nf = d.failed.length + d.orphan_logs.length;
   $("n-failed").textContent = nf ? `(${nf})` : "";
@@ -458,6 +467,56 @@ async function reprocessOne(f) {
   catch (e) { toast(t("toast.reprocess_fail", { e: e.message })); }
   refresh(true);
 }
+/* ---- selección múltiple de documentos procesados ---- */
+const selected = new Set();
+const selKey = (f) => f.doc_id || "f:" + f.stored_name;
+const selDocs = () => (lastData ? lastData.processed : []).filter((f) => selected.has(selKey(f)));
+function updateSel() {
+  const n = selected.size, all = $("sel-all"), total = lastData ? lastData.processed.length : 0;
+  $("b-sel-re").textContent = t("sel.reprocess", { n }); $("b-sel-re").disabled = !n;
+  $("b-sel-del").textContent = t("sel.delete", { n }); $("b-sel-del").disabled = !n;
+  if (all) { all.checked = total > 0 && n === total; all.indeterminate = n > 0 && n < total; }
+}
+function toggleSel(f, on) { on ? selected.add(selKey(f)) : selected.delete(selKey(f)); updateSel(); }
+function selectAll(on) {
+  selected.clear();
+  if (on && lastData) lastData.processed.forEach((f) => selected.add(selKey(f)));
+  document.querySelectorAll("#processed td.chk input").forEach((c) => { c.checked = on; });
+  updateSel();
+}
+const nameList = (docs) => docs.slice(0, 8).map((f) => f.name).concat(docs.length > 8 ? [t("sel.more", { n: docs.length - 8 })] : []);
+async function reprocessSelected() {
+  const docs = selDocs(), ok = docs.filter((f) => !f.missing), skipped = docs.length - ok.length;
+  if (!ok.length) { toast(t("sel.none_valid")); return; }
+  const go = await ask({
+    title: t("sel.reprocess.title", { n: ok.length }), confirmLabel: t("reprocess"),
+    paras: [t("reprocess.p")], bullets: nameList(ok) });
+  if (!go) return;
+  let done = 0, fail = 0;
+  for (const f of ok) {
+    try { await post(f.doc_id ? "/api/reprocess/" + f.doc_id : "/api/reprocess-file/" + encodeURIComponent(f.stored_name)); done++; selected.delete(selKey(f)); }
+    catch (e) { fail++; }
+  }
+  toast(t("toast.queued_n", { n: done }) + (fail + skipped ? t("sel.failed_n", { n: fail + skipped }) : ""));
+  refresh(true);
+}
+async function deleteSelected() {
+  const docs = selDocs();
+  if (!docs.length) return;
+  const go = await ask({
+    title: t("sel.delete.title", { n: docs.length }), confirmLabel: t("delete"), danger: true,
+    paras: [t("sel.delete.p")], bullets: nameList(docs) });
+  if (!go) return;
+  let done = 0, fail = 0;
+  for (const f of docs) {
+    try {
+      await api(f.doc_id ? "/api/processed/" + f.doc_id : "/api/processed-file/" + encodeURIComponent(f.stored_name), { method: "DELETE" });
+      done++; selected.delete(selKey(f));
+    } catch (e) { fail++; }
+  }
+  toast(t("sel.deleted_n", { n: done }) + (fail ? t("sel.failed_n", { n: fail }) : ""));
+  refresh(true);
+}
 async function reprocessAll() {
   const n = lastData ? lastData.processed.filter((f) => !f.missing && !(f.orphan && /\.duplicado-/.test(f.name))).length : 0;
   const go = await ask({
@@ -488,6 +547,9 @@ async function retryFailed(f) {
   refresh(true);
 }
 $("b-all").addEventListener("click", reprocessAll);
+$("b-sel-re").addEventListener("click", reprocessSelected);
+$("b-sel-del").addEventListener("click", deleteSelected);
+updateSel();
 $("b-reset").addEventListener("click", resetDb);
 
 /* ------------------------------ subida ------------------------------ */
