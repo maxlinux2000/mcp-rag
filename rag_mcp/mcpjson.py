@@ -131,7 +131,7 @@ def port_of_url(url: str) -> int | None:
 _DEFAULTS = {                                   # mismo orden que el resto de servidores (url y auth van al final)
     "schema": 1,
     "name": "rag",
-    "display_name": {"es": "RAG", "en": "RAG", "fr": "RAG", "it": "RAG"},
+    "display_name": {"es": "DOC · Mis documentos para la IA", "en": "DOC · My documents for the AI", "fr": "DOC · Mes documents pour l\u2019IA", "it": "DOC · I miei documenti per l\u2019IA"},
     "description": {                                # KASAII acepta texto o una tabla por idioma (es, en, fr, it)
         "es": "Biblioteca documental local: búsqueda híbrida (palabras clave + semántica) sobre PDF, TXT y MD",
         "en": "Local document library: hybrid search (keywords + semantic) over PDF, TXT and MD files",
@@ -183,7 +183,7 @@ def sync(path: Path, default_port: int = DEFAULT_PORT, schema=None, transport: s
     # versiones anteriores escribían texto plano: se pasa a la tabla por idioma (si el usuario lo cambió, se respeta)
     if isinstance(cfg.get("description"), str) and cfg["description"] in _OLD_DESCRIPTIONS:
         cfg["description"] = defaults["description"]
-    if cfg.get("display_name") == "RAG":
+    if cfg.get("display_name") in ("RAG", {"es": "RAG", "en": "RAG", "fr": "RAG", "it": "RAG"}):
         cfg["display_name"] = defaults["display_name"]
     if not (isinstance(cfg["path"], str) and cfg["path"].startswith("/")):
         cfg["path"] = "/mcp"

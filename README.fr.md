@@ -4,6 +4,8 @@
 
 ## Ce que ça fait
 
+**DOC** (en jargon technique, un « RAG ») est la bibliothèque de votre IA : vous lui donnez vos PDF et textes et, avant de répondre, elle les consulte, comme si elle avait les livres ouverts sur la table. Elle répond avec vos documents, cite la page et n'invente rien.
+
 Un serveur **MCP** local et multilingue qui transforme vos documents en une bibliothèque interrogeable par vos modèles d'IA.
 
 - Indexe les fichiers **PDF, TXT et MD**. Les PDF numérisés et les photos (converties en PDF, avec recadrage automatique) passent par l'OCR.
@@ -21,7 +23,7 @@ Documentation technique complète : [docs/referencia.md](docs/referencia.md) (en
 
 ## Installation depuis la boutique KASAII
 
-Dans KASAII : **Boutique → 📚 RAG local (documents) → Installer**. L'installation est légère (code et dépendances, quelques minutes) et ne demande jamais de mot de passe ni d'ouvrir un terminal.
+Dans KASAII : **Boutique → 📚 DOC · Mes documents pour l'IA → Installer**. L'installation est légère (code et dépendances, quelques minutes) et ne demande jamais de mot de passe ni d'ouvrir un terminal.
 
 KASAII télécharge aussi le modèle de recherche sémantique (bge-m3, ~0,6 Go) dans la même file, avec barre de progression : il n'y a rien d'autre à configurer. KASAII démarre et arrête le serveur ; il ne crée aucun service.
 

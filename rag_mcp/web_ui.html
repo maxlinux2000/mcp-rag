@@ -5,7 +5,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title data-i="title">RAG · Biblioteca</title>
+<title data-i="title">DOC · Mis documentos para la IA</title>
 <style>
 :root{--bg:#f5f6f8;--card:#fff;--fg:#1c2128;--mut:#6a737d;--line:#e1e4e8;--acc:#2563eb;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1318;--card:#171c23;--fg:#e6e9ee;--mut:#8b95a1;--line:#2a313b;--acc:#5b9dff;--ok:#34d27a;--warn:#f0a53a;--bad:#ff6b6b}}
@@ -74,7 +74,7 @@ hr.sep{border:0;border-top:2px solid var(--line);margin:.4rem 0}
 </style>
 </head>
 <body>
-<header class="top"><h1 data-i="title">RAG · Biblioteca</h1><div class="chips" id="chips"></div></header>
+<header class="top"><h1 data-i="title">DOC · Mis documentos para la IA</h1><div class="chips" id="chips"></div></header>
 <main>
   <section class="card" id="setup" hidden></section>
   <section class="card" id="modelcard" hidden></section>
@@ -523,7 +523,7 @@ const EMBEDDED = window.parent !== window;     // dentro del iframe de KASAII
 function addToChat(h, btn) {
   let target = "*";
   try { const o = new URL(document.referrer).origin; if (/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|$)/.test(o)) target = o; } catch (_) {}
-  const cite = `[RAG] ${h.filename} · ${h.where}`.slice(0, 300);
+  const cite = `[DOC] ${h.filename} · ${h.where}`.slice(0, 300);
   window.parent.postMessage({ type: "kasaii:add-to-chat", cite, text: (h.text || h.preview || "").slice(0, 20000) }, target);
   btn.textContent = t("chat.added"); setTimeout(() => { btn.textContent = t("chat.add"); }, 1500);
 }

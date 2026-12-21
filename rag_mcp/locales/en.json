@@ -1,5 +1,5 @@
 {
- "title": "RAG · Library",
+ "title": "DOC · My documents for the AI",
  "search.h": "Search",
  "search.ph": "keywords… (e.g. immobilize leg)",
  "upload.h": "Upload documents",
@@ -219,7 +219,7 @@
  "note.low.sig_rerank": "terms, similarity, reranker",
  "note.mid": "Medium confidence: read the text to check that the passage answers the question exactly.",
  "note.notall": "No passage contains all the terms of the query.",
- "mcp.display_name": "RAG",
+ "mcp.display_name": "DOC",
  "mcp.description": "Local document library: hybrid search (keywords + semantic) over PDF, TXT and MD files",
  "inst.uninstalling": "Uninstalling mcp-rag…",
  "inst.bad_path": "unexpected path: {path}",

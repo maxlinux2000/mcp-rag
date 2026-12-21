@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "id": "rag",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "name": {
-    "es": "RAG local (documentos)",
-    "en": "Local RAG (documents)",
-    "fr": "RAG local (documents)",
-    "it": "RAG locale (documenti)"
+    "es": "DOC · Mis documentos para la IA",
+    "en": "DOC · My documents for the AI",
+    "fr": "DOC · Mes documents pour l'IA",
+    "it": "DOC · I miei documenti per l'IA"
   },
   "summary": {
     "es": "Busca en tus PDF, TXT y MD con búsqueda híbrida y OCR, en local.",
@@ -116,16 +116,16 @@
       },
       "examples": {
         "es": [
-          "¿Está funcionando el RAG?"
+          "¿Está funcionando DOC?"
         ],
         "en": [
-          "Is the RAG working?"
+          "Is DOC working?"
         ],
         "fr": [
-          "Le RAG fonctionne-t-il ?"
+          "DOC fonctionne-t-il ?"
         ],
         "it": [
-          "Il RAG funziona?"
+          "DOC funziona?"
         ]
       }
     }

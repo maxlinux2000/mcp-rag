@@ -1,5 +1,5 @@
 {
- "title": "RAG · Bibliothèque",
+ "title": "DOC · Mes documents pour l'IA",
  "search.h": "Rechercher",
  "search.ph": "mots-clés… (p. ex. immobiliser jambe)",
  "upload.h": "Importer des documents",
@@ -219,7 +219,7 @@
  "note.low.sig_rerank": "termes, similarité, reranker",
  "note.mid": "Confiance moyenne : vérifiez en lisant le texte que le passage répond exactement à la question.",
  "note.notall": "Aucun passage ne contient tous les termes de la requête.",
- "mcp.display_name": "RAG",
+ "mcp.display_name": "DOC",
  "mcp.description": "Bibliothèque documentaire locale : recherche hybride (mots-clés + sémantique) sur des PDF, TXT et MD",
  "inst.uninstalling": "Désinstallation de mcp-rag…",
  "inst.bad_path": "chemin inattendu : {path}",

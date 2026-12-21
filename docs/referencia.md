@@ -1,6 +1,6 @@
 > Referencia técnica completa (solo en español). Resumen en [README.md](../README.md) · [English](../README.en.md) · [Français](../README.fr.md) · [Italiano](../README.it.md).
 
-# rag-mcp — servidor MCP RAG local y multiidioma para PDFs
+# rag-mcp — DOC (Mis documentos para la IA): servidor MCP RAG local y multiidioma para PDFs
 
 Un único servicio Python que:
 
@@ -93,7 +93,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Target <carpeta> -NoServic
 - **Instalación ligera**: no descarga modelos. Si falta el motor `llama-server` o el modelo de embeddings (~0,6 GB; el
   reranker, ~0,6 GB más, solo con GPU), el servidor escribe `setup_url` en `mcp.json` y la web ofrece una «Configuración
   inicial» con el botón de descarga y su progreso (ver «Motor y modelos»). Al terminar, quita `setup_url` solo.
-- Versiones: etiqueta de git `v0.16.0` = `version` de `kasaii.json` = `pyproject.toml`.
+- Versiones: etiqueta de git `v0.16.1` = `version` de `kasaii.json` = `pyproject.toml`.
 
 ## macOS y Windows
 
