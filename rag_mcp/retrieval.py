@@ -3,11 +3,14 @@
 """Búsqueda completa: híbrida -> umbral semántico -> rerank opcional -> vecinos -> confianza y avisos."""
 from __future__ import annotations
 
+import json
+
 import logging
 import math
 
 from . import i18n
 from .config import Config
+from .textdoc import fmt_time
 from .db import Store
 from .embed import Embedder, EmbeddingFailed, EmbeddingUnavailable
 from .rerank import Reranker, RerankUnavailable
@@ -44,6 +47,26 @@ def confidence(cfg: Config, top: dict | None) -> tuple[str, dict]:
 
 
 SHORT_CHARS = 150
+
+
+def _video(extra_json: str | None, t: int | None) -> dict:
+    """Campos de un fragmento de transcripción: timestamp, open_url (vídeo local en ese segundo) y source_url."""
+    if not extra_json or t is None:
+        return {}
+    try:
+        ex = json.loads(extra_json)
+    except ValueError:
+        return {}
+    out = {"timestamp": fmt_time(t)}
+    if ex.get("video_url"):
+        out["open_url"] = f"{ex['video_url'].split('#')[0]}#t={t}"
+    if ex.get("source_url"):
+        sep = "&" if "?" in ex["source_url"] else "?"
+        out["source_url"] = f"{ex['source_url']}{sep}t={t}s"
+    for k in ("channel", "playlist"):
+        if ex.get(k):
+            out[k] = ex[k]
+    return out
 
 
 def _cut(text: str) -> bool:
@@ -104,7 +127,12 @@ def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, qu
             r["before"], r["after"] = store.neighbors(r["_doc_id"], r["_idx"], around)
         elif len(r["text"]) < SHORT_CHARS:                # un fragmento diminuto no dice nada solo: se añade el siguiente
             r["after"] = store.neighbors(r["_doc_id"], r["_idx"], 1)[1]
-        if _cut(r["text"]):
+        t, extra = r.pop("_t", None), r.pop("_extra", None)
+        video = _video(extra, t)
+        if video:                                        # vídeo: enlace local al segundo exacto; no hay «página»
+            r.pop("page", None)
+            r.update(video)
+        elif _cut(r["text"]):
             r["truncated"] = True
         r.pop("_doc_id", None)
         r.pop("_idx", None)

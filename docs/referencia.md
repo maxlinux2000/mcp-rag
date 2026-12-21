@@ -93,7 +93,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Target <carpeta> -NoServic
 - **Instalación ligera**: no descarga modelos. Si falta el motor `llama-server` o el modelo de embeddings (~0,6 GB; el
   reranker, ~0,6 GB más, solo con GPU), el servidor escribe `setup_url` en `mcp.json` y la web ofrece una «Configuración
   inicial» con el botón de descarga y su progreso (ver «Motor y modelos»). Al terminar, quita `setup_url` solo.
-- Versiones: etiqueta de git `v0.16.1` = `version` de `kasaii.json` = `pyproject.toml`.
+- Versiones: etiqueta de git `v0.17.0` = `version` de `kasaii.json` = `pyproject.toml`.
 
 ## macOS y Windows
 
@@ -441,3 +441,32 @@ El reranker no necesita huella: no guarda nada en el índice.
 - **Título**: se descartan los títulos de metadatos que son nombres de fichero de maquetación (`.indd`…), «Untitled», listas de especies pegadas o basura; se usa el nombre del fichero.
 - **Respuestas**: cada resultado cortado a media frase lleva `truncated: true`; los resultados de menos de 150 caracteres incluyen el fragmento siguiente (`after`); repetir la misma consulta en 60 s añade un aviso (`warning`).
 - Para aplicar la nueva fragmentación a PDF ya indexados: «Re-procesar» en la interfaz web.
+
+## Transcripciones de vídeo (0.17)
+
+Un `.md`/`.txt` que empieza con una cabecera `---` (la que escribe `mcp-youtube`) se indexa como transcripción:
+
+```markdown
+---
+title: "Título del vídeo"
+channel: "Canal"
+playlist: "Lista"
+published: 2017-01-19
+duration: 00:01:45
+video_url: "http://127.0.0.1:10005/video/ID.mp4"
+source_url: "https://www.youtube.com/watch?v=ID"
+language: en
+---
+
+# Título del vídeo
+
+[00:00:11] primera frase…
+[00:00:20] segunda frase…
+```
+
+- La cabecera no se indexa como texto (los desplazamientos del fichero no cambian, el visor sigue resaltando bien). `title` pasa a ser el título del documento y `language` orienta la detección de idioma.
+- Cada fragmento guarda el segundo de su primera marca `[HH:MM:SS]` (o `[MM:SS]`); sin marca hereda la última del fragmento anterior.
+- Los resultados traen `timestamp`, `open_url` (`video_url#t=SEGUNDOS`, abre el vídeo local en ese momento), `source_url` (`…&t=SEGUNDOSs`), `channel` y `playlist`; no llevan `page` ni `truncated` (los subtítulos automáticos no tienen puntuación).
+- En la interfaz web el resultado se muestra como «▶ 00:12:30» y el clic abre el vídeo.
+- Para que `open_url` exista hace falta `video_url` en la cabecera; sin él solo se usa `source_url`.
+- Pestaña de KASAII: `display_name` por defecto = «DOC» (la instalación existente con el nombre largo se actualiza sola; un nombre personalizado se respeta).

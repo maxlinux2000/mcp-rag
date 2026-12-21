@@ -30,7 +30,7 @@ from .embed import Embedder, EmbeddingUnavailable
 from .platform_util import find_exe, tool_env
 from . import ocr as ocrlib
 from .pdftext import chunk_pages, needs_ocr, read_pdf
-from .textdoc import chunk_text, read_text_file, total_pages
+from .textdoc import assign_timestamps, chunk_text, parse_front_matter, read_text_file, total_pages
 from .textproc import stems_for_index
 
 log = logging.getLogger("rag_mcp.ingest")
@@ -315,7 +315,7 @@ class Ingestor:
 
         t0 = time.time()
         self.set_phase("extract", 0.0, 0.08, 3)
-        used_ocr, toc, meta = False, [], {}
+        used_ocr, toc, meta, extra, fm = False, [], {}, None, {}
         ocr_tmp: Path | None = None
         self.ocr_tmp = None
         if kind == "pdf":
@@ -338,13 +338,18 @@ class Ingestor:
                 text = read_text_file(path)
             except ValueError as exc:
                 raise IngestError(str(exc)) from exc
-            chunks = chunk_text(text, self.cfg, markdown=(kind == "md"))
+            fm, masked = parse_front_matter(text)
+            meta = {k: fm[k] for k in ("title",) if k in fm}
+            chunks = chunk_text(masked, self.cfg, markdown=(kind == "md"))
+            if fm.get("video_url") or fm.get("source_url"):
+                assign_timestamps(chunks)
+                extra = {k: fm[k] for k in ("channel", "playlist", "published", "duration", "video_url", "source_url") if k in fm}
             n_pages = total_pages(text)
             if not chunks:
                 raise IngestError("el fichero está vacío")
 
         # idioma por fragmento y por documento
-        doc_lang_guess = detect_language(" ".join(c["text"] for c in chunks[:12]))
+        doc_lang_guess = fm.get("language") or detect_language(" ".join(c["text"] for c in chunks[:12]))
         for c in chunks:
             c["language"] = detect_language(c["text"], doc_lang_guess)
             c["stems"] = stems_for_index(c["text"], c["language"])
@@ -388,7 +393,7 @@ class Ingestor:
         self.set_phase("store", 0.96, 0.99, 2)
         self._store(path, doc_id, kind, dest_ocr=ocr_tmp, doc={
             "filename": path.name, "title": title, "language": language, "languages": languages,
-            "pages": n_pages, "summary": summary, "topics": topics, "ocr": used_ocr}, chunks=chunks)
+            "pages": n_pages, "summary": summary, "topics": topics, "ocr": used_ocr, "extra": extra}, chunks=chunks)
         log.info("indexado %s: %d págs, %d fragmentos, idiomas=%s, ocr=%s (%.1fs)",
                  path.name, n_pages, len(chunks), languages, used_ocr, time.time() - t0)
 
@@ -399,7 +404,7 @@ class Ingestor:
             ocr_dest = unique_dest(self.cfg.processed, f"{dest.stem}.OCR.pdf")
         self.store.add_document(
             {**doc, "doc_id": doc_id, "embed_model": self.embedder.ident,
-             "size_bytes": path.stat().st_size, "stored_name": dest.name, "kind": kind,
+             "size_bytes": path.stat().st_size, "stored_name": dest.name, "kind": kind, "extra": doc.get("extra"),
              "ocr_name": ocr_dest.name if ocr_dest else None},
             chunks,
         )

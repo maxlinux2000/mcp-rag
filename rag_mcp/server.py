@@ -103,6 +103,8 @@ def build_server(cfg: Config, store: Store, embedder: Embedder, ingestor: Ingest
         language: restrict to passages in that language (es, en, ca…).
         filename: filter by file name (substring). doc_id: restrict to one document.
         around: 0-3; adds to each result the N neighbouring passages (before/after) of the same document.
+        Results from video transcripts carry `timestamp` and `open_url` (a link that plays the video at that
+        moment; give it to the user as a clickable link) plus `source_url` (the original online video).
         A result with `truncated: true` starts or ends mid-sentence: use `around` or get_document_sections to read it in context."""
         top_k = max(1, min(top_k, 30))
         around = max(0, min(around, 3))

@@ -703,12 +703,15 @@ def build_web_app(cfg: Config, store: Store, embedder: Embedder, reranker: Reran
                     where = {"page": r["page"], "label": i18n.t("where.page", lang, n=r["page"])}
                     url = f"/files/{r['doc_id']}#page={r['page']}" if path else None
                 else:
-                    where = {"page": r["page"], "label": i18n.t("where.page", lang, n=r["page"])}
+                    where = {"page": r.get("page"), "label": i18n.t("where.page", lang, n=r.get("page"))}
                     if path and r.get("char_start") is not None:
                         txt = text_of(path)
                         a, b = line_of(txt, r["char_start"]), line_of(txt, max(r["char_end"] - 1, r["char_start"]))
                         where["label"] = i18n.t("where.lines", lang, a=a, b=b) if b != a else i18n.t("where.line", lang, a=a)
                     url = f"/view/{r['doc_id']}?chunk={r['chunk_id']}&lang={lang}#hit" if path else None
+                    if r.get("timestamp"):                  # transcripción de vídeo: se abre el vídeo en ese segundo
+                        where["label"] = "▶ " + r["timestamp"]
+                        url = r.get("open_url") or r.get("source_url") or url
                 hits.append({
                     "rank": r["rank"], "chunk_id": r["chunk_id"], "doc_id": r["doc_id"], "filename": r["filename"],
                     "kind": kind, "preview": preview, "page": where["page"], "where": where["label"],

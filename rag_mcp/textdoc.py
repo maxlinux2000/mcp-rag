@@ -26,6 +26,56 @@ def read_text_file(path: Path | str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
+_FRONT = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
+_TS = re.compile(r"\[(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\]")
+FM_KEYS = ("title", "channel", "playlist", "published", "duration", "video_url", "source_url", "language")
+
+
+def parse_front_matter(text: str) -> tuple[dict, str]:
+    """Cabecera `---` clave: valor `---` (la que escribe mcp-youtube). Devuelve (metadatos, texto con la cabecera
+    sustituida por espacios: los desplazamientos del original no cambian, así el visor sigue coincidiendo)."""
+    m = _FRONT.match(text)
+    if not m:
+        return {}, text
+    meta: dict = {}
+    for line in m.group(1).split("\n"):
+        k, sep, v = line.partition(":")
+        k = k.strip().lower()
+        if sep and k in FM_KEYS:
+            v = v.strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                v = v[1:-1]
+            if v:
+                meta[k] = v
+    if not meta:
+        return {}, text
+    masked = "".join(ch if ch == "\n" else " " for ch in text[:m.end()]) + text[m.end():]
+    return meta, masked
+
+
+def seconds_of(h: str | None, m: str, s: str) -> int:
+    return int(h or 0) * 3600 + int(m) * 60 + int(s)
+
+
+def assign_timestamps(chunks: list[dict]) -> bool:
+    """Pone `t_start` (segundos) a cada fragmento con la primera marca [HH:MM:SS] de su texto; sin marca, hereda la
+    última del anterior. True si el documento tiene marcas."""
+    last, any_ts = 0, False
+    for c in chunks:
+        found = [seconds_of(*m.groups()) for m in _TS.finditer(c["text"])]
+        if found:
+            any_ts = True
+            c["t_start"] = found[0]
+            last = found[-1]
+        else:
+            c["t_start"] = last
+    return any_ts
+
+
+def fmt_time(sec: int) -> str:
+    return f"{sec // 3600:02d}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
+
+
 def line_of(text: str, pos: int) -> int:
     """Nº de línea (1-based) de una posición."""
     return text.count("\n", 0, max(pos, 0)) + 1

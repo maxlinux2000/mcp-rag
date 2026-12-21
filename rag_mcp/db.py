@@ -110,8 +110,8 @@ class Store:
     def _ensure_columns(c: sqlite3.Connection) -> None:
         """Añade columnas nuevas a bases creadas con versiones anteriores."""
         want = {
-            "docs": [("stored_name", "TEXT"), ("kind", "TEXT DEFAULT 'pdf'"), ("ocr_name", "TEXT")],
-            "chunks": [("char_start", "INTEGER"), ("char_end", "INTEGER")],
+            "docs": [("stored_name", "TEXT"), ("kind", "TEXT DEFAULT 'pdf'"), ("ocr_name", "TEXT"), ("extra", "TEXT")],
+            "chunks": [("char_start", "INTEGER"), ("char_end", "INTEGER"), ("t_start", "INTEGER")],
         }
         for table, cols in want.items():
             have = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
@@ -201,23 +201,24 @@ class Store:
         with c:
             c.execute(
                 "INSERT INTO docs(doc_id, filename, title, language, languages, pages, n_chunks, summary,"
-                " topics, ocr, embed_model, size_bytes, added_at, stored_name, kind, ocr_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " topics, ocr, embed_model, size_bytes, added_at, stored_name, kind, ocr_name, extra) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     doc["doc_id"], doc["filename"], doc["title"], doc["language"],
                     json.dumps(doc["languages"]), doc["pages"], len(chunks), doc["summary"],
                     json.dumps(doc["topics"], ensure_ascii=False), int(doc["ocr"]),
                     doc["embed_model"], doc["size_bytes"], time.strftime("%Y-%m-%dT%H:%M:%S"),
                     doc.get("stored_name"), doc.get("kind", "pdf"), doc.get("ocr_name"),
+                    json.dumps(doc["extra"], ensure_ascii=False) if doc.get("extra") else None,
                 ),
             )
             c.executemany(
-                "INSERT INTO chunks(doc_id, idx, page, section, language, text, stems, emb, char_start, char_end)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO chunks(doc_id, idx, page, section, language, text, stems, emb, char_start, char_end, t_start)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 [
                     (doc["doc_id"], ch["idx"], ch["page"], ch["section"], ch["language"], ch["text"],
                      ch.get("stems") or stems_for_index(ch["text"], ch["language"] or "es"),
                      ch["emb"].astype(np.float32).tobytes() if ch.get("emb") is not None else None,
-                     ch.get("char_start"), ch.get("char_end"))
+                     ch.get("char_start"), ch.get("char_end"), ch.get("t_start"))
                     for ch in chunks
                 ],
             )
@@ -497,8 +498,8 @@ class Store:
         marks = ",".join("?" * len(best))
         rows = {
             r["id"]: r for r in self.conn().execute(
-                f"SELECT c.id, c.doc_id, c.idx, c.page, c.section, c.language, c.text, c.char_start, c.char_end,"
-                f" d.filename, d.title, d.kind "
+                f"SELECT c.id, c.doc_id, c.idx, c.page, c.section, c.language, c.text, c.char_start, c.char_end, c.t_start,"
+                f" d.filename, d.title, d.kind, d.extra "
                 f"FROM chunks c JOIN docs d ON d.doc_id = c.doc_id WHERE c.id IN ({marks})", best,
             ).fetchall()
         }
@@ -518,6 +519,7 @@ class Store:
                 "text": r["text"],
                 "_doc_id": r["doc_id"], "_idx": r["idx"],   # internos (los quita retrieval)
                 "_kind": r["kind"] or "pdf", "_start": r["char_start"], "_end": r["char_end"],
+                "_t": r["t_start"], "_extra": r["extra"],
             }
             if vc is not None and cid in vc["pos"]:
                 item["semantic_similarity"] = round(float(vc["mat"][vc["pos"][cid]] @ qvec), 4)
