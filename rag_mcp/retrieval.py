@@ -51,11 +51,18 @@ SHORT_CHARS = 150
 
 def _video(extra_json: str | None, t: int | None) -> dict:
     """Campos de un fragmento de transcripción: timestamp, open_url (vídeo local en ese segundo) y source_url."""
-    if not extra_json or t is None:
+    if not extra_json:
         return {}
     try:
         ex = json.loads(extra_json)
     except ValueError:
+        return {}
+    if ex.get("page_url") or (t is None and ex.get("source_url")):       # página web guardada: se abre su copia local
+        out = {k: ex[k] for k in ("site", "source_url") if ex.get(k)}
+        if ex.get("page_url"):
+            out["open_url"] = ex["page_url"]
+        return out
+    if t is None:
         return {}
     out = {"timestamp": fmt_time(t)}
     if ex.get("video_url"):
@@ -129,9 +136,12 @@ def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, qu
             r["after"] = store.neighbors(r["_doc_id"], r["_idx"], 1)[1]
         t, extra = r.pop("_t", None), r.pop("_extra", None)
         video = _video(extra, t)
-        if video:                                        # vídeo: enlace local al segundo exacto; no hay «página»
-            r.pop("page", None)
+        if video:                                        # vídeo: enlace al segundo exacto; web: su copia local
+            if "timestamp" in video:
+                r.pop("page", None)
             r.update(video)
+        if "timestamp" in video:
+            pass
         elif _cut(r["text"]):
             r["truncated"] = True
         r.pop("_doc_id", None)

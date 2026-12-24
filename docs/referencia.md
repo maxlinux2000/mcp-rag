@@ -93,7 +93,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Target <carpeta> -NoServic
 - **Instalación ligera**: no descarga modelos. Si falta el motor `llama-server` o el modelo de embeddings (~0,6 GB; el
   reranker, ~0,6 GB más, solo con GPU), el servidor escribe `setup_url` en `mcp.json` y la web ofrece una «Configuración
   inicial» con el botón de descarga y su progreso (ver «Motor y modelos»). Al terminar, quita `setup_url` solo.
-- Versiones: etiqueta de git `v0.17.1` = `version` de `kasaii.json` = `pyproject.toml`.
+- Versiones: etiqueta de git `v0.18.2` = `version` de `kasaii.json` = `pyproject.toml`.
 
 ## macOS y Windows
 
@@ -474,3 +474,15 @@ language: en
 ## Selección múltiple (0.17.1)
 
 En la lista de documentos procesados cada fila tiene una casilla (y la cabecera selecciona/deselecciona todo). Los botones «Re-procesar seleccionados (n)» y «Borrar seleccionados (n)» actúan en cadena, uno tras otro, con una ventana de confirmación que lista los nombres. La selección se conserva al refrescar la lista. Los que no tienen fichero no se re-procesan (se omiten y se avisa).
+
+## Visor de Markdown (0.18)
+
+Al abrir un resultado `.md` (doble clic o Intro en la búsqueda) se muestra interpretado con `rag_mcp/mdview.py` (sin dependencias, todo se escapa, solo enlaces http/https/mailto, sin imágenes ni scripts) y el/los bloques del fragmento encontrado resaltados. `?raw=1` (enlace «ver texto plano») muestra el fichero tal cual. Los `.txt` siguen siendo texto plano. Guía para autores: [crear-md.md](crear-md.md).
+
+## Páginas de un sitio espejo (0.18.1)
+
+Cabecera con `page_url` (solo `http://127.0.0.1:` o `http://localhost:`): `open_url` del resultado = `page_url`, más `source_url` y `site`; en la web, el doble clic abre la copia local y el enlace «ver en DOC» abre la vista propia con el fragmento resaltado. `page_url` tiene prioridad sobre `video_url` (sin marcas de tiempo). `video_url` también debe ser local. Claves nuevas de cabecera: `page_url, site, type, wp_id, home_url, modified`.
+
+## Carpetas en la lista de procesados (0.18.2)
+
+Los documentos cuyo nombre empieza igual hasta « - » (p. ej. `cb27.com - Página (123).md`) se agrupan en una «carpeta» plegada con su recuento, páginas y fragmentos. La casilla de la carpeta (tri-estado) marca o desmarca todos sus documentos; con la flecha ▸/▾ se despliegan. Una carpeta necesita al menos 2 documentos. «Re-procesar seleccionados» y «Borrar seleccionados» actúan sobre todos los marcados (también los plegados). El estado abierto/cerrado y la selección se conservan al refrescar.

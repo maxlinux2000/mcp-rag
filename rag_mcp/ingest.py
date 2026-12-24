@@ -30,7 +30,7 @@ from .embed import Embedder, EmbeddingUnavailable
 from .platform_util import find_exe, tool_env
 from . import ocr as ocrlib
 from .pdftext import chunk_pages, needs_ocr, read_pdf
-from .textdoc import assign_timestamps, chunk_text, parse_front_matter, read_text_file, total_pages
+from .textdoc import assign_timestamps, chunk_text, local_url, parse_front_matter, read_text_file, total_pages
 from .textproc import stems_for_index
 
 log = logging.getLogger("rag_mcp.ingest")
@@ -341,9 +341,15 @@ class Ingestor:
             fm, masked = parse_front_matter(text)
             meta = {k: fm[k] for k in ("title",) if k in fm}
             chunks = chunk_text(masked, self.cfg, markdown=(kind == "md"))
-            if fm.get("video_url") or fm.get("source_url"):
+            if fm.get("page_url"):                         # página de un sitio espejo (mcp-web-mirror): no es un vídeo
+                extra = {k: fm[k] for k in ("channel", "site", "type", "wp_id", "published", "modified", "source_url", "home_url") if k in fm}
+                if local_url(fm["page_url"]):
+                    extra["page_url"] = fm["page_url"]
+            elif fm.get("video_url") or fm.get("source_url"):
                 assign_timestamps(chunks)
-                extra = {k: fm[k] for k in ("channel", "playlist", "published", "duration", "video_url", "source_url") if k in fm}
+                extra = {k: fm[k] for k in ("channel", "playlist", "published", "duration", "source_url") if k in fm}
+                if local_url(fm.get("video_url")):
+                    extra["video_url"] = fm["video_url"]
             n_pages = total_pages(text)
             if not chunks:
                 raise IngestError("el fichero está vacío")

@@ -29,6 +29,7 @@ from starlette.routing import Route
 
 from . import crop as cropmod
 from . import i18n
+from . import mdview
 from . import ocr as ocrlib
 from . import photos as photolib
 from . import models as modelslib
@@ -40,7 +41,7 @@ from .embed import Embedder
 from .ingest import ALLOWED_EXT, Ingestor, is_ocr_copy, list_documents, list_originals, unique_dest
 from .platform_util import IS_MAC, IS_WINDOWS
 from .rerank import Reranker
-from .textdoc import line_of, read_text_file
+from .textdoc import line_of, parse_front_matter, read_text_file
 
 log = logging.getLogger("rag_mcp.web")
 _INDEX = Path(__file__).with_name("web_ui.html")
@@ -699,6 +700,7 @@ def build_web_app(cfg: Config, store: Store, embedder: Embedder, reranker: Reran
                 preview = " ".join(words[:28]) + (" …" if len(words) > 28 else "")
                 row, path = doc_file(r["doc_id"])
                 kind = r["kind"]
+                view_url = None
                 if kind == "pdf":
                     where = {"page": r["page"], "label": i18n.t("where.page", lang, n=r["page"])}
                     url = f"/files/{r['doc_id']}#page={r['page']}" if path else None
@@ -709,15 +711,20 @@ def build_web_app(cfg: Config, store: Store, embedder: Embedder, reranker: Reran
                         a, b = line_of(txt, r["char_start"]), line_of(txt, max(r["char_end"] - 1, r["char_start"]))
                         where["label"] = i18n.t("where.lines", lang, a=a, b=b) if b != a else i18n.t("where.line", lang, a=a)
                     url = f"/view/{r['doc_id']}?chunk={r['chunk_id']}&lang={lang}#hit" if path else None
+                    view_url = url
                     if r.get("timestamp"):                  # transcripción de vídeo: se abre el vídeo en ese segundo
                         where["label"] = "▶ " + r["timestamp"]
                         url = r.get("open_url") or r.get("source_url") or url
+                    elif r.get("open_url"):                 # página guardada por un sitio espejo: se abre su copia local
+                        where["label"] = "🌐 " + (r.get("site") or "web") + " · " + where["label"]
+                        url = r["open_url"]
                 hits.append({
                     "rank": r["rank"], "chunk_id": r["chunk_id"], "doc_id": r["doc_id"], "filename": r["filename"],
                     "kind": kind, "preview": preview, "page": where["page"], "where": where["label"],
                     "section": r.get("section"), "confidence": r["confidence"], "match": r["match"],
                     "semantic_similarity": r.get("semantic_similarity"),
                     "rerank_relevance": r.get("rerank_relevance"), "open_url": url,
+                    "view_url": view_url if kind != "pdf" else None,
                     "text": r["text"][:20000],            # fragmento completo (para «Añadir al chat» de KASAII)
                 })
             return {"query": q, "confidence": res["confidence"], "warning": res.get("warning"),
@@ -761,12 +768,33 @@ def build_web_app(cfg: Config, store: Store, embedder: Embedder, reranker: Reran
                 if ch and ch["doc_id"] == row["doc_id"] and ch["char_start"] is not None:
                     start, end = min(ch["char_start"], len(text)), min(ch["char_end"], len(text))
             e = html.escape
-            if start is None:
-                body, note = e(text), ""
-            else:
-                body = f'{e(text[:start])}<mark id="hit">{e(text[start:end])}</mark>{e(text[end:])}'
+            note = ""
+            if start is not None:
                 a, b = line_of(text, start), line_of(text, max(end - 1, start))
                 note = i18n.t("view.hit", vlang, where=i18n.t("where.lines", vlang, a=a, b=b) if b != a else i18n.t("where.line", vlang, a=a))
+            raw = request.query_params.get("raw") == "1"
+            rendered = row["kind"] == "md" and not raw
+            extra = json.loads(row["extra"]) if row["extra"] else {}
+            video = None if extra.get("page_url") else extra.get("video_url")
+            if rendered:
+                _, masked = parse_front_matter(text)       # la cabecera --- no se pinta como texto
+                body = mdview.render(masked, (start, end) if start is not None else None, video, breaks=bool(video))
+                body = f'<main class="md">{body}</main>'
+            elif start is None:
+                body = f"<pre>{e(text)}</pre>"
+            else:
+                body = f'<pre>{e(text[:start])}<mark id="hit">{e(text[start:end])}</mark>{e(text[end:])}</pre>'
+            links = ""
+            if extra.get("page_url"):
+                links += f' · <a href="{e(extra["page_url"])}" target="_blank" rel="noopener noreferrer">🌐 {e(extra.get("site") or "web")}</a>'
+            elif extra.get("video_url") or extra.get("source_url"):
+                links += f' · <a href="{e(extra.get("video_url") or extra["source_url"])}" target="_blank" rel="noopener noreferrer">▶ {e(extra.get("channel") or "video")}</a>'
+            if row["kind"] == "md":
+                q = {k: v for k, v in request.query_params.items() if k != "raw"}
+                if not raw:
+                    q["raw"] = "1"
+                href = "?" + "&".join(f"{k}={v}" for k, v in q.items() if k in ("chunk", "lang", "raw")) + ("#hit" if start is not None else "")
+                links += f' · <a href="{e(href)}">{e(i18n.t("view.rendered" if raw else "view.raw", vlang))}</a>'
             return (
                 f'<!doctype html><html lang="{vlang}"><meta charset="utf-8">'
                 f"<title>{e(row['filename'])}</title>"
@@ -774,8 +802,17 @@ def build_web_app(cfg: Config, store: Store, embedder: Embedder, reranker: Reran
                 "<style>:root{color-scheme:light dark}body{margin:0;font:15px/1.55 ui-monospace,Consolas,monospace}"
                 "header{position:sticky;top:0;padding:.6rem 1rem;background:Canvas;border-bottom:1px solid #8884;"
                 "font:600 14px system-ui,sans-serif}pre{margin:0;padding:1rem;white-space:pre-wrap;word-wrap:break-word;"
-                "max-width:90ch}mark{background:#ffd54a;color:#000;padding:.1em 0;scroll-margin-top:4rem}</style>"
-                f"<header>{e(row['filename'])}{e(note)}</header><pre>{body}</pre></html>"
+                "max-width:90ch}mark{background:#ffd54a;color:#000;padding:.1em 0;scroll-margin-top:4rem}"
+                "header a{font-weight:400;color:LinkText}"
+                "main.md{max-width:80ch;margin:0 auto;padding:1rem 1.2rem 4rem;font:16px/1.65 system-ui,sans-serif}"
+                "main.md h1,main.md h2,main.md h3{line-height:1.25;margin:1.6em 0 .5em}main.md h1{font-size:1.7em}"
+                "main.md pre{background:#8881;padding:.7rem;border-radius:6px;overflow:auto;max-width:none}"
+                "main.md code{font:14px ui-monospace,Consolas,monospace;background:#8882;padding:.1em .3em;border-radius:4px}"
+                "main.md pre code{background:none;padding:0}main.md blockquote{margin:1em 0;padding:.1em 1em;border-left:4px solid #8886;color:GrayText}"
+                "main.md table{border-collapse:collapse}main.md th,main.md td{border:1px solid #8886;padding:.3em .6em}"
+                "main.md a.ts{font:13px ui-monospace,monospace;text-decoration:none}"
+                "main.md .hit{background:#ffd54a44;border-left:4px solid #ffb300;margin:.3em -.8rem;padding:.1em .8rem;scroll-margin-top:4rem}</style>"
+                f"<header>{e(row['filename'])}{e(note)}{links}</header>{body}</html>"
             )
         page = await anyio.to_thread.run_sync(run)
         return HTMLResponse(page, headers={

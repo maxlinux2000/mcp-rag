@@ -28,7 +28,14 @@ def read_text_file(path: Path | str) -> str:
 
 _FRONT = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
 _TS = re.compile(r"\[(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\]")
-FM_KEYS = ("title", "channel", "playlist", "published", "duration", "video_url", "source_url", "language")
+FM_KEYS = ("title", "channel", "playlist", "published", "modified", "duration", "video_url", "source_url", "language",
+           "page_url", "site", "type", "wp_id", "home_url")
+LOCAL_URL = re.compile(r"http://(127\.0\.0\.1|localhost)(:\d{1,5})?(/|$)", re.I)
+
+
+def local_url(u: str | None) -> str | None:
+    """Solo se aceptan enlaces a servicios del propio equipo (127.0.0.1 o localhost): el .md puede venir de fuera."""
+    return u if u and LOCAL_URL.match(u) else None
 
 
 def parse_front_matter(text: str) -> tuple[dict, str]:

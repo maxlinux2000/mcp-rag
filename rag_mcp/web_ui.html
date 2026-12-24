@@ -37,7 +37,7 @@ progress{width:100%;height:8px}.err{color:var(--bad)}
 .high{color:var(--ok)}.medium{color:var(--warn)}.low{color:var(--bad)}.waiting{color:var(--mut)}.processing{color:var(--acc)}.retrying{color:var(--warn)}
 .kind{font-size:11px;text-transform:uppercase;color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 .3rem}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.4rem .5rem;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-weight:600;color:var(--mut);font-size:12px}td.r{text-align:right;white-space:nowrap}td.chk,th:first-child:has(#sel-all){width:1.6rem;padding-right:0}td.chk input,#sel-all{cursor:pointer;accent-color:var(--acc)}.mut{color:var(--mut)}.empty{color:var(--mut);padding:.4rem 0}
+th{font-weight:600;color:var(--mut);font-size:12px}td.r{text-align:right;white-space:nowrap}tr.grp td{background:#8881;font-weight:500}tr.child td:first-child{border-left:3px solid #8884}button.gtoggle{border:0;background:none;padding:0;color:inherit;cursor:pointer;font:inherit;text-align:left}button.gtoggle:hover b{text-decoration:underline}td.chk,th:first-child:has(#sel-all){width:1.6rem;padding-right:0}td.chk input,#sel-all{cursor:pointer;accent-color:var(--acc)}.mut{color:var(--mut)}.empty{color:var(--mut);padding:.4rem 0}
 pre.log{margin:.4rem 0 0;padding:.6rem;background:var(--bg);border:1px solid var(--line);border-radius:6px;max-height:260px;overflow:auto;white-space:pre-wrap;font-size:12px}
 .pbar{height:6px;margin-top:.3rem;min-width:120px;border-radius:3px;background:var(--line);display:flex;justify-content:flex-end;overflow:hidden}
 .pbar i{display:block;height:100%;width:0;background:var(--ok);transition:width 1.8s linear}
@@ -223,6 +223,62 @@ function updateJob(pj) {
   const lab = $("jbar-lab");
   if (lab) lab.textContent = pj ? `${t(pj.label, pj.params)} · ${pct}%` : "";
 }
+/* ---- lista de procesados, con los .md de un mismo origen agrupados («sitio - página.md» → carpeta «sitio») ---- */
+const openGroups = new Set();
+let groups = new Map();
+const groupOf = (f) => { const m = /^(.+?) - \S/.exec(f.name || ""); return m ? m[1] : null; };
+function drawProcessed(d) {
+  const procRow = (f, indent) => el("tr", indent ? { class: "child" } : {},
+      el("td", { class: "chk" }, el("input", { type: "checkbox", "aria-label": t("sel.one", { name: f.name }), checked: selected.has(selKey(f)), "data-k": selKey(f),
+        onchange: (e) => toggleSel(f, e.target.checked) })),
+      el("td", indent ? { style: "padding-left:1.8rem" } : {}, el("span", { class: "kind" }, f.kind), " ",
+        f.doc_id && !f.missing ? el("a", { href: f.kind === "pdf" ? "/files/" + f.doc_id : "/view/" + f.doc_id, target: "_blank", rel: "noopener" }, f.name) : f.name,
+        f.ocr ? el("span", { class: "kind", title: t("ocr.tag.tip") }, "OCR") : null,
+        f.ocr_file && !f.missing ? el("a", { class: "mut", style: "margin-left:.4rem;font-size:12px", href: "/files/" + f.doc_id + "?original=1", target: "_blank", rel: "noopener", title: t("original.tip") }, t("original")) : null,
+        f.orphan ? el("span", { class: "mut" }, t("no_index")) : null, f.missing ? el("span", { class: "err" }, t("missing")) : null),
+      el("td", { class: "mut" }, f.pages ?? ""), el("td", { class: "mut" }, f.chunks ?? ""),
+      el("td", { class: "mut" }, (f.languages || []).join(", ")), el("td", { class: "mut" }, (f.added_at || "").replace("T", " ")),
+      el("td", { class: "r" }, el("div", { class: "acts" },
+        f.ocr_file ? el("a", { class: "btn", href: "/files/" + f.doc_id + "/ocr", download: f.ocr_name,
+          title: t("ocr.download.tip", { name: f.ocr_name, size: fmtSize(f.ocr_size) }) }, t("ocr.download")) : null,
+        el("button", { disabled: !!f.missing, title: f.missing ? t("reprocess.missing") : t("reprocess.tip"), onclick: () => reprocessOne(f) }, t("reprocess")),
+        el("button", { class: "del", onclick: () => f.doc_id
+          ? del("/api/processed/" + f.doc_id, f.name, f.ocr_file ? t("delete.warn_ocr", { ocr: f.ocr_name }) : t("delete.warn"))
+          : del("/api/processed-file/" + encodeURIComponent(f.stored_name), f.name) }, t("delete")))));
+  groups = new Map();
+  const cnt = new Map();
+  d.processed.forEach((f) => { const g = groupOf(f); if (g) cnt.set(g, (cnt.get(g) || 0) + 1); });
+  const rows = [], done = new Set();
+  for (const f of d.processed) {
+    const g = groupOf(f);
+    if (!g || cnt.get(g) < 2) { rows.push(procRow(f, false)); continue; }
+    if (done.has(g)) continue;
+    done.add(g);
+    const members = d.processed.filter((x) => groupOf(x) === g);
+    groups.set(g, members);
+    const open = openGroups.has(g), langs = [...new Set(members.flatMap((x) => x.languages || []))];
+    rows.push(el("tr", { class: "grp" },
+      el("td", { class: "chk" }, el("input", { type: "checkbox", class: "gsel", "data-g": g, "aria-label": t("grp.select", { n: members.length, name: g }),
+        onchange: (e) => selectGroup(g, e.target.checked) })),
+      el("td", {}, el("button", { class: "gtoggle", "aria-expanded": String(open), title: t("grp.toggle", { name: g }), onclick: () => toggleGroup(g) },
+        open ? "▾" : "▸", " 📁 ", el("b", {}, g)), " ", el("span", { class: "mut" }, t("grp.docs", { n: members.length }))),
+      el("td", { class: "mut" }, members.reduce((a, x) => a + (x.pages || 0), 0) || ""),
+      el("td", { class: "mut" }, members.reduce((a, x) => a + (x.chunks || 0), 0) || ""),
+      el("td", { class: "mut" }, langs.join(", ")), el("td", {}), el("td", {})));
+    if (open) members.forEach((x) => rows.push(procRow(x, true)));
+  }
+  $("processed").replaceChildren(!d.processed.length ? el("div", { class: "empty" }, t("empty.processed")) :
+    table([el("input", { type: "checkbox", id: "sel-all", "aria-label": t("sel.all"), title: t("sel.all"), onchange: (e) => selectAll(e.target.checked) }),
+      t("col.file"), t("col.pages"), t("col.chunks"), t("col.langs"), t("col.added"), ""], rows));
+  updateSel();
+}
+function toggleGroup(g) { openGroups.has(g) ? openGroups.delete(g) : openGroups.add(g); if (lastData) drawProcessed(lastData); }
+function selectGroup(g, on) {
+  (groups.get(g) || []).forEach((f) => (on ? selected.add(selKey(f)) : selected.delete(selKey(f))));
+  document.querySelectorAll("#processed tr.child td.chk input").forEach((c) => { c.checked = selected.has(c.dataset.k); });
+  updateSel();
+}
+
 function render(d) {
   lastData = d;
   $("pjob").replaceChildren(d.pjob ? el("div", { class: "pjobrow" },
@@ -254,25 +310,7 @@ function render(d) {
         title: f.state === "processing" ? t("being_processed") : "", onclick: () => del("/api/inbox/" + encodeURIComponent(f.name), f.name) }, t("delete")))))));
 
   $("n-processed").textContent = d.processed.length ? `(${d.processed.length})` : "";
-  $("processed").replaceChildren(!d.processed.length ? el("div", { class: "empty" }, t("empty.processed")) :
-    table([el("input", { type: "checkbox", id: "sel-all", "aria-label": t("sel.all"), title: t("sel.all"), onchange: (e) => selectAll(e.target.checked) }),
-      t("col.file"), t("col.pages"), t("col.chunks"), t("col.langs"), t("col.added"), ""], d.processed.map((f) => el("tr", {},
-      el("td", { class: "chk" }, el("input", { type: "checkbox", "aria-label": t("sel.one", { name: f.name }), checked: selected.has(selKey(f)),
-        onchange: (e) => toggleSel(f, e.target.checked) })),
-      el("td", {}, el("span", { class: "kind" }, f.kind), " ",
-        f.doc_id && !f.missing ? el("a", { href: f.kind === "pdf" ? "/files/" + f.doc_id : "/view/" + f.doc_id, target: "_blank", rel: "noopener" }, f.name) : f.name,
-        f.ocr ? el("span", { class: "kind", title: t("ocr.tag.tip") }, "OCR") : null,
-        f.ocr_file && !f.missing ? el("a", { class: "mut", style: "margin-left:.4rem;font-size:12px", href: "/files/" + f.doc_id + "?original=1", target: "_blank", rel: "noopener", title: t("original.tip") }, t("original")) : null,
-        f.orphan ? el("span", { class: "mut" }, t("no_index")) : null, f.missing ? el("span", { class: "err" }, t("missing")) : null),
-      el("td", { class: "mut" }, f.pages ?? ""), el("td", { class: "mut" }, f.chunks ?? ""),
-      el("td", { class: "mut" }, (f.languages || []).join(", ")), el("td", { class: "mut" }, (f.added_at || "").replace("T", " ")),
-      el("td", { class: "r" }, el("div", { class: "acts" },
-        f.ocr_file ? el("a", { class: "btn", href: "/files/" + f.doc_id + "/ocr", download: f.ocr_name,
-          title: t("ocr.download.tip", { name: f.ocr_name, size: fmtSize(f.ocr_size) }) }, t("ocr.download")) : null,
-        el("button", { disabled: !!f.missing, title: f.missing ? t("reprocess.missing") : t("reprocess.tip"), onclick: () => reprocessOne(f) }, t("reprocess")),
-        el("button", { class: "del", onclick: () => f.doc_id
-          ? del("/api/processed/" + f.doc_id, f.name, f.ocr_file ? t("delete.warn_ocr", { ocr: f.ocr_name }) : t("delete.warn"))
-          : del("/api/processed-file/" + encodeURIComponent(f.stored_name), f.name) }, t("delete"))))))));
+  drawProcessed(d);
 
   const keys = new Set(d.processed.map(selKey));
   for (const k of [...selected]) if (!keys.has(k)) selected.delete(k);          // ya no existen
@@ -476,6 +514,10 @@ function updateSel() {
   $("b-sel-re").textContent = t("sel.reprocess", { n }); $("b-sel-re").disabled = !n;
   $("b-sel-del").textContent = t("sel.delete", { n }); $("b-sel-del").disabled = !n;
   if (all) { all.checked = total > 0 && n === total; all.indeterminate = n > 0 && n < total; }
+  document.querySelectorAll("#processed input.gsel").forEach((c) => {
+    const ms = groups.get(c.dataset.g) || [], k = ms.filter((f) => selected.has(selKey(f))).length;
+    c.checked = ms.length > 0 && k === ms.length; c.indeterminate = k > 0 && k < ms.length;
+  });
 }
 function toggleSel(f, on) { on ? selected.add(selKey(f)) : selected.delete(selKey(f)); updateSel(); }
 function selectAll(on) {
@@ -608,6 +650,8 @@ $("sform").addEventListener("submit", async (ev) => {
           h.semantic_similarity != null ? el("span", {}, "sim " + fmtNum(h.semantic_similarity, 2)) : null,
           h.rerank_relevance != null ? el("span", {}, "rerank " + fmtNum(h.rerank_relevance, 2)) : null,
           el("span", {}, t("hit.open")),
+          h.view_url && h.view_url !== h.open_url ? el("a", { href: h.view_url, target: "_blank", rel: "noopener", class: "mut", title: t("hit.viewdoc.tip"),
+            onclick: (e) => e.stopPropagation(), ondblclick: (e) => e.stopPropagation() }, t("hit.viewdoc")) : null,
           EMBEDDED ? el("button", { class: "addchat", style: "margin-left:auto", title: t("chat.tip"),
             onclick: (e) => { e.stopPropagation(); addToChat(h, e.currentTarget); },
             ondblclick: (e) => e.stopPropagation() }, t("chat.add")) : null));
