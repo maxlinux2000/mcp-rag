@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "rag",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "name": {
     "es": "DOC · Mis documentos para la IA",
     "en": "DOC · My documents for the AI",
@@ -183,7 +183,8 @@
           "tesseract-ocr",
           "tesseract-ocr-spa",
           "tesseract-ocr-fra",
-          "tesseract-ocr-ita"
+          "tesseract-ocr-ita",
+          "tesseract-ocr-deu"
         ],
         "download": {
           "windows": "https://digi.bib.uni-mannheim.de/tesseract/tesseract-ocr-w64-setup-5.4.0.20240606.exe"

@@ -132,7 +132,7 @@ _DEFAULTS = {                                   # mismo orden que el resto de se
     "schema": 1,
     "name": "rag",
     "display_name": {"es": "DOC", "en": "DOC", "fr": "DOC", "it": "DOC", "de": "DOC"},
-    "description": {                                # KASAII acepta texto o una tabla por idioma (es, en, fr, it)
+    "description": {                                # KASAII acepta texto o una tabla por idioma (es, en, fr, it, de)
         "es": "Biblioteca documental local: búsqueda híbrida (palabras clave + semántica) sobre PDF, TXT y MD",
         "en": "Local document library: hybrid search (keywords + semantic) over PDF, TXT and MD files",
         "fr": "Bibliothèque documentaire locale : recherche hybride (mots-clés + sémantique) sur des PDF, TXT et MD",

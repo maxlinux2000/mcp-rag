@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "${{ matrix.python }}" }
-      - name: Traducciones (es/en/fr/it): mismas claves y marcadores
+      - name: Traducciones (es/en/fr/it/de): mismas claves y marcadores
         run: python scripts/check_i18n.py
       - name: Instalar el paquete (solo ruedas: nada se compila)
         run: python -m pip install --only-binary=:all: .
@@ -22,7 +22,7 @@ jobs:
         shell: bash
         run: |
           python -m rag_mcp --help > /dev/null
-          python -c "from rag_mcp import i18n; assert i18n.t('chip.on','fr')=='actif'; assert i18n.from_accept_language('de,it;q=0.8')=='it'"
+          python -c "from rag_mcp import i18n; assert i18n.t('chip.on','fr')=='actif'; assert i18n.from_accept_language('sv,it;q=0.8')=='it' and i18n.from_accept_language('de')=='de'"
       - name: Sintaxis de los instaladores
         if: runner.os != 'Windows'
         run: |
