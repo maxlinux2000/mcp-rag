@@ -1,4 +1,4 @@
-🇪🇸 [Español](README.md) · 🇬🇧 [English](README.en.md) · 🇫🇷 [Français](README.fr.md) · 🇮🇹 [Italiano](README.it.md)
+🇪🇸 [Español](README.md) · 🇬🇧 [English](README.en.md) · 🇫🇷 [Français](README.fr.md) · 🇮🇹 [Italiano](README.it.md) · 🇩🇪 [Deutsch](README.de.md)
 
 # 📚 mcp-rag — une bibliothèque de documents locale pour votre IA
 
@@ -10,7 +10,7 @@ Un serveur **MCP** local et multilingue qui transforme vos documents en une bibl
 
 - Indexe les fichiers **PDF, TXT et MD**. Les PDF numérisés et les photos (converties en PDF, avec recadrage automatique) passent par l'OCR.
 - **Recherche hybride** : mots-clés + sémantique (bge-m3) avec *reranking* optionnel. Chaque résultat indique sa confiance pour que le modèle n'invente rien.
-- **Interface web** propre (uniquement sur votre machine) pour importer des documents, chercher et vérifier. Elle existe en espagnol, anglais, français et italien et s'intègre au panneau 📚 de KASAII.
+- **Interface web** propre (uniquement sur votre machine) pour importer des documents, chercher et vérifier. Elle existe en espagnol, anglais, français, italien et allemand et s'intègre au panneau 📚 de KASAII.
 - Tout est local : vos documents ne quittent jamais votre ordinateur.
 
 Documentation technique complète : [docs/referencia.md](docs/referencia.md) (en espagnol).
@@ -79,7 +79,7 @@ Outils MCP que le modèle peut utiliser :
 - Python 3.10 ou supérieur (KASAII le fournit via `KASAII_PYTHON`).
 - RAM : 4 Go. Disque : ~0,5 Go à l'installation et ~2 Go après la configuration initiale (modèles inclus).
 - Facultatif, pour un OCR de qualité avec les accents : Tesseract et ocrmypdf. Sans eux, RapidOCR est utilisé (il perd les accents).
-- Nécessite les droits d'administrateur, donc à installer vous-même (jamais fait pendant l'installation) : `sudo apt install ocrmypdf tesseract-ocr tesseract-ocr-spa tesseract-ocr-fra tesseract-ocr-ita` (Debian/Ubuntu) ; `brew install ocrmypdf tesseract tesseract-lang` (macOS) ; l'installateur Tesseract de UB Mannheim (Windows).
+- Nécessite les droits d'administrateur, donc à installer vous-même (jamais fait pendant l'installation) : `sudo apt install ocrmypdf tesseract-ocr tesseract-ocr-spa tesseract-ocr-fra tesseract-ocr-ita tesseract-ocr-deu` (Debian/Ubuntu) ; `brew install ocrmypdf tesseract tesseract-lang` (macOS) ; l'installateur Tesseract de UB Mannheim (Windows).
 
 ## Licence
 

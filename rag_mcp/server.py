@@ -88,6 +88,7 @@ def build_server(cfg: Config, store: Store, embedder: Embedder, ingestor: Ingest
         filename: str | None = None,
         doc_id: str | None = None,
         around: int = 0,
+        min_confidence: str | None = None,
     ) -> dict:
         """Hybrid search (keywords + multilingual semantic) over the documents. Returns the most
         relevant passages, already sorted (rank 1 = best), with file, page, section and language.
@@ -103,18 +104,24 @@ def build_server(cfg: Config, store: Store, embedder: Embedder, ingestor: Ingest
         language: restrict to passages in that language (es, en, ca…).
         filename: filter by file name (substring). doc_id: restrict to one document.
         around: 0-3; adds to each result the N neighbouring passages (before/after) of the same document.
+        min_confidence: "low" | "medium" (alias "mid") | "high". Passages that score below this level are
+        dropped before they reach you, so you never see the noise. Default "medium" (the server's
+        RAG_MIN_CONFIDENCE). Use "high" when precision matters (doses, figures, rules) and you would rather get
+        nothing than a doubtful passage; use "low" to see everything, e.g. when "medium" returned nothing
+        (the reply then carries `discarded` and a warning) or the topic is vague or paraphrased.
         Results from video transcripts carry `timestamp` and `open_url` (a link that plays the video at that
         moment; give it to the user as a clickable link) plus `source_url` (the original online video).
         A result with `truncated: true` starts or ends mid-sentence: use `around` or get_document_sections to read it in context."""
         top_k = max(1, min(top_k, 30))
         around = max(0, min(around, 3))
+        level = retrieval.norm_confidence(min_confidence, cfg.min_confidence)
         if not query.strip():
             raise ValueError("empty query")
 
         def run() -> dict:
-            return retrieval.search(cfg, store, embedder, reranker, query, top_k, language, filename, doc_id, around, lang="en")
+            return retrieval.search(cfg, store, embedder, reranker, query, top_k, language, filename, doc_id, around, lang="en", min_confidence=level)
 
-        key = (query.strip().lower(), top_k, language, filename, doc_id, around)
+        key = (query.strip().lower(), top_k, language, filename, doc_id, around, level)
         now = time.monotonic()
         repeated = now - _recent.get(key, -1e9) < 60
         _recent[key] = now

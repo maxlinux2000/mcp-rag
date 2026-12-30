@@ -47,6 +47,17 @@ def confidence(cfg: Config, top: dict | None) -> tuple[str, dict]:
 
 
 SHORT_CHARS = 150
+_LEVELS = {"low": 0, "medium": 1, "high": 2}
+_ALIASES = {"mid": "medium", "med": "medium", "middle": "medium", "hight": "high"}
+
+
+def norm_confidence(value: str | None, default: str = "medium") -> str:
+    """Nivel mínimo de confianza (low / medium / high; también mid, med, hight). Error en inglés: lo lee el modelo."""
+    v = (value or default).strip().lower()
+    v = _ALIASES.get(v, v)
+    if v not in _LEVELS:
+        raise ValueError(f"min_confidence must be 'low', 'medium' (or 'mid') or 'high', not {value!r}")
+    return v
 
 
 def _video(extra_json: str | None, t: int | None) -> dict:
@@ -84,7 +95,8 @@ def _cut(text: str) -> bool:
 
 def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, query: str,
            top_k: int = 8, language: str | None = None, filename: str | None = None,
-           doc_id: str | None = None, around: int = 0, extras: bool = False, lang: str | None = None) -> dict:
+           doc_id: str | None = None, around: int = 0, extras: bool = False, lang: str | None = None,
+           min_confidence: str = "low") -> dict:
     """extras=True (interfaz web): añade por resultado `kind`, `char_start`, `char_end` y su propia `confidence`."""
     notes: list[str] = []
     qvec = None
@@ -127,6 +139,18 @@ def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, qu
             notes.append(i18n.t("note.norerank", lang, err=exc))
             log.warning(notes[-1])
 
+    need = _LEVELS[norm_confidence(min_confidence, "low")]
+    discarded, best_dropped = 0, None
+    if need:                                              # corte: se descarta lo que no llega al nivel pedido
+        keep = []
+        for c in cands:
+            lvl = _LEVELS[confidence(cfg, c)[0]]
+            if lvl >= need:
+                keep.append(c)
+            elif best_dropped is None or lvl > best_dropped:
+                best_dropped = lvl
+        discarded = len(cands) - len(keep)
+        cands = keep
     results = cands[:top_k]
     for n, r in enumerate(results, start=1):
         r["rank"] = n
@@ -155,13 +179,24 @@ def search(cfg: Config, store: Store, embedder: Embedder, reranker: Reranker, qu
     out: dict = {"query": query, "count": len(results), "confidence": conf, "results": results}
     if signals:
         out["confidence_signals"] = signals
+    if need:
+        out["min_confidence"] = norm_confidence(min_confidence, "low")
+        if discarded:
+            out["discarded"] = discarded
+            if not results:
+                best = [k for k, v in _LEVELS.items() if v == best_dropped][0]
+                notes.append(f"No passage reached confidence '{out['min_confidence']}' ({discarded} weaker passages were "
+                             f"discarded; the best was '{best}'). Do not conclude the library has nothing: retry with "
+                             f"min_confidence='low' (or rephrase the query) and judge those passages yourself.")
     sims = [r["semantic_similarity"] for r in results if "semantic_similarity" in r]
     if sims:
         out["max_similarity"] = max(sims)
     if reranked:
         out["reranked"] = True
 
-    if not results:
+    if not results and discarded:
+        pass                                              # el aviso del corte de confianza ya explica qué hacer
+    elif not results:
         notes.append(i18n.t("note.none", lang))
     elif conf == "low":
         notes.append(i18n.t("note.low", lang, signals=i18n.t("note.low.sig_rerank" if "rerank" in signals else "note.low.sig_terms", lang)))

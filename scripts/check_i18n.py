@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 LOC = Path(__file__).resolve().parent.parent / "rag_mcp" / "locales"
-LANGS = ("es", "en", "fr", "it")
+LANGS = ("es", "en", "fr", "it", "de")
 data = {l: json.loads((LOC / f"{l}.json").read_text(encoding="utf-8")) for l in LANGS}
 ph = lambda s: sorted(re.findall(r"\{(\w+)\}", s))
 errors = []

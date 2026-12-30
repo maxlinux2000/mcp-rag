@@ -1,24 +1,27 @@
 {
   "schema": 1,
   "id": "rag",
-  "version": "0.18.2",
+  "version": "0.20.0",
   "name": {
     "es": "DOC · Mis documentos para la IA",
     "en": "DOC · My documents for the AI",
     "fr": "DOC · Mes documents pour l'IA",
-    "it": "DOC · I miei documenti per l'IA"
+    "it": "DOC · I miei documenti per l'IA",
+    "de": "DOC · Meine Dokumente für die KI"
   },
   "summary": {
     "es": "Busca en tus PDF, TXT y MD con búsqueda híbrida y OCR, en local.",
     "en": "Search your PDF, TXT and MD files with hybrid search and OCR, locally.",
     "fr": "Cherchez dans vos PDF, TXT et MD (recherche hybride, OCR), en local.",
-    "it": "Cerca nei tuoi PDF, TXT e MD con ricerca ibrida e OCR, in locale."
+    "it": "Cerca nei tuoi PDF, TXT e MD con ricerca ibrida e OCR, in locale.",
+    "de": "Durchsuchen Sie Ihre PDF-, TXT- und MD-Dateien mit hybrider Suche und OCR – lokal."
   },
   "description": {
-    "es": "Biblioteca de documentos local para tus modelos. Indexa PDF, TXT y MD (con OCR para escaneados y fotos convertidas a PDF), combina búsqueda por palabras clave y semántica con reranking opcional, e indica la confianza de cada resultado para que el modelo no invente. Incluye una interfaz web propia (español, inglés, francés e italiano). Todo se queda en tu equipo.",
-    "en": "A local document library for your models. It indexes PDF, TXT and MD files (with OCR for scans and photos converted to PDF), combines keyword and semantic search with optional reranking, and reports the confidence of each result so the model does not make things up. Includes its own web interface (Spanish, English, French and Italian). Everything stays on your machine.",
-    "fr": "Une bibliothèque de documents locale pour vos modèles. Elle indexe les PDF, TXT et MD (avec OCR pour les scans et les photos converties en PDF), combine recherche par mots-clés et recherche sémantique avec reranking optionnel, et indique la confiance de chaque résultat pour que le modèle n'invente rien. Interface web incluse (espagnol, anglais, français et italien). Tout reste sur votre machine.",
-    "it": "Una biblioteca di documenti locale per i tuoi modelli. Indicizza PDF, TXT e MD (con OCR per scansioni e foto convertite in PDF), combina ricerca per parole chiave e semantica con reranking opzionale e indica l'affidabilità di ogni risultato perché il modello non inventi. Include un'interfaccia web propria (spagnolo, inglese, francese e italiano). Tutto resta sul tuo computer."
+    "es": "Biblioteca de documentos local para tus modelos. Indexa PDF, TXT y MD (con OCR para escaneados y fotos convertidas a PDF), combina búsqueda por palabras clave y semántica con reranking opcional, e indica la confianza de cada resultado para que el modelo no invente. Incluye una interfaz web propia (español, inglés, francés, italiano y alemán). Todo se queda en tu equipo.",
+    "en": "A local document library for your models. It indexes PDF, TXT and MD files (with OCR for scans and photos converted to PDF), combines keyword and semantic search with optional reranking, and reports the confidence of each result so the model does not make things up. Includes its own web interface (Spanish, English, French, Italian and German). Everything stays on your machine.",
+    "fr": "Une bibliothèque de documents locale pour vos modèles. Elle indexe les PDF, TXT et MD (avec OCR pour les scans et les photos converties en PDF), combine recherche par mots-clés et recherche sémantique avec reranking optionnel, et indique la confiance de chaque résultat pour que le modèle n'invente rien. Interface web incluse (espagnol, anglais, français, italien et allemand). Tout reste sur votre machine.",
+    "it": "Una biblioteca di documenti locale per i tuoi modelli. Indicizza PDF, TXT e MD (con OCR per scansioni e foto convertite in PDF), combina ricerca per parole chiave e semantica con reranking opzionale e indica l'affidabilità di ogni risultato perché il modello non inventi. Include un'interfaccia web propria (spagnolo, inglese, francese, italiano e tedesco). Tutto resta sul tuo computer.",
+    "de": "Eine lokale Dokumentenbibliothek für Ihre Modelle. Sie indexiert PDF-, TXT- und MD-Dateien (mit OCR für Scans und in PDF umgewandelte Fotos), kombiniert Stichwort- und semantische Suche mit optionalem Reranking und meldet die Konfidenz jedes Ergebnisses, damit das Modell nichts erfindet. Mit eigener Weboberfläche (Spanisch, Englisch, Französisch, Italienisch und Deutsch). Alles bleibt auf Ihrem Rechner."
   },
   "emoji": "📚",
   "icon": "assets/icon.svg",
@@ -43,7 +46,8 @@
         "es": "Busca en la biblioteca y devuelve fragmentos con fuente, página y confianza.",
         "en": "Searches the library and returns passages with source, page and confidence.",
         "fr": "Cherche dans la bibliothèque et renvoie des passages avec source, page et confiance.",
-        "it": "Cerca nella biblioteca e restituisce passaggi con fonte, pagina e affidabilità."
+        "it": "Cerca nella biblioteca e restituisce passaggi con fonte, pagina e affidabilità.",
+        "de": "Durchsucht die Bibliothek und liefert Textstellen mit Quelle, Seite und Konfidenz."
       },
       "examples": {
         "es": [
@@ -57,6 +61,9 @@
         ],
         "it": [
           "Cosa dice il mio contratto di affitto sulla caparra?"
+        ],
+        "de": [
+          "Was steht in meinem Mietvertrag zur Kaution?"
         ]
       }
     },
@@ -66,7 +73,8 @@
         "es": "Lee secciones o páginas concretas de un documento.",
         "en": "Reads specific sections or pages of a document.",
         "fr": "Lit des sections ou des pages précises d'un document.",
-        "it": "Legge sezioni o pagine specifiche di un documento."
+        "it": "Legge sezioni o pagine specifiche di un documento.",
+        "de": "Liest bestimmte Abschnitte oder Seiten eines Dokuments."
       },
       "examples": {
         "es": [
@@ -80,6 +88,9 @@
         ],
         "it": [
           "Leggimi la sezione manutenzione del manuale della caldaia"
+        ],
+        "de": [
+          "Lies mir den Wartungsabschnitt des Heizungshandbuchs vor"
         ]
       }
     },
@@ -89,7 +100,8 @@
         "es": "Lista los documentos indexados.",
         "en": "Lists the indexed documents.",
         "fr": "Liste les documents indexés.",
-        "it": "Elenca i documenti indicizzati."
+        "it": "Elenca i documenti indicizzati.",
+        "de": "Listet die indexierten Dokumente auf."
       },
       "examples": {
         "es": [
@@ -103,6 +115,9 @@
         ],
         "it": [
           "Quali documenti hai indicizzato?"
+        ],
+        "de": [
+          "Welche Dokumente hast du indexiert?"
         ]
       }
     },
@@ -112,7 +127,8 @@
         "es": "Estado del servidor, motores de búsqueda y OCR.",
         "en": "Server, search engine and OCR status.",
         "fr": "État du serveur, des moteurs de recherche et de l'OCR.",
-        "it": "Stato del server, dei motori di ricerca e dell'OCR."
+        "it": "Stato del server, dei motori di ricerca e dell'OCR.",
+        "de": "Status von Server, Suchmaschine und OCR."
       },
       "examples": {
         "es": [
@@ -126,6 +142,9 @@
         ],
         "it": [
           "DOC funziona?"
+        ],
+        "de": [
+          "Funktioniert DOC?"
         ]
       }
     }
@@ -152,7 +171,8 @@
           "es": "OCR de buena calidad con tildes en escaneos y fotos (sin él se usa RapidOCR, que pierde acentos)",
           "en": "Good-quality OCR with accents for scans and photos (without it RapidOCR is used, which loses accents)",
           "fr": "OCR de bonne qualité avec les accents pour les scans et les photos (sans lui, RapidOCR est utilisé et perd les accents)",
-          "it": "OCR di buona qualità con gli accenti per scansioni e foto (senza, si usa RapidOCR, che perde gli accenti)"
+          "it": "OCR di buona qualità con gli accenti per scansioni e foto (senza, si usa RapidOCR, che perde gli accenti)",
+          "de": "Gute OCR-Qualität mit Akzenten für Scans und Fotos (ohne sie wird RapidOCR verwendet, das Akzente verliert)"
         },
         "check": [
           "tesseract",
@@ -173,13 +193,15 @@
             "es": "Instálalo con Homebrew: brew install ocrmypdf tesseract tesseract-lang",
             "en": "Install it with Homebrew: brew install ocrmypdf tesseract tesseract-lang",
             "fr": "Installez-le avec Homebrew : brew install ocrmypdf tesseract tesseract-lang",
-            "it": "Installalo con Homebrew: brew install ocrmypdf tesseract tesseract-lang"
+            "it": "Installalo con Homebrew: brew install ocrmypdf tesseract tesseract-lang",
+            "de": "Installieren Sie es mit Homebrew: brew install ocrmypdf tesseract tesseract-lang"
           },
           "windows": {
-            "es": "En el asistente marca los idiomas Spanish, French e Italian.",
-            "en": "In the wizard tick the Spanish, French and Italian languages.",
-            "fr": "Dans l'assistant, cochez les langues Spanish, French et Italian.",
-            "it": "Nella procedura guidata seleziona le lingue Spanish, French e Italian."
+            "es": "En el asistente marca los idiomas Spanish, French, Italian y German.",
+            "en": "In the wizard tick the Spanish, French, Italian and German languages.",
+            "fr": "Dans l'assistant, cochez les langues Spanish, French, Italian et German.",
+            "it": "Nella procedura guidata seleziona le lingue Spanish, French, Italian e German.",
+            "de": "Haken Sie im Assistenten die Sprachen Spanish, French, Italian und German an."
           }
         }
       }
@@ -190,13 +212,15 @@
       "es": "Solo para descargar los modelos de búsqueda (Hugging Face) durante la configuración inicial y las dependencias de Python al instalar. Después funciona sin conexión y solo escucha en 127.0.0.1.",
       "en": "Only to download the search models (Hugging Face) during initial setup and the Python dependencies when installing. Afterwards it works offline and listens on 127.0.0.1 only.",
       "fr": "Uniquement pour télécharger les modèles de recherche (Hugging Face) lors de la configuration initiale et les dépendances Python à l'installation. Ensuite il fonctionne hors ligne et n'écoute que sur 127.0.0.1.",
-      "it": "Solo per scaricare i modelli di ricerca (Hugging Face) durante la configurazione iniziale e le dipendenze Python all'installazione. Poi funziona offline e ascolta solo su 127.0.0.1."
+      "it": "Solo per scaricare i modelli di ricerca (Hugging Face) durante la configurazione iniziale e le dipendenze Python all'installazione. Poi funziona offline e ascolta solo su 127.0.0.1.",
+      "de": "Nur zum Herunterladen der Suchmodelle (Hugging Face) bei der Ersteinrichtung und der Python-Abhängigkeiten bei der Installation. Danach arbeitet es offline und lauscht nur auf 127.0.0.1."
     },
     "files": {
       "es": "Lee y escribe solo en su carpeta (inbox, processed, failed, photos, db) y en IA/Modelos.",
       "en": "Reads and writes only in its own folder (inbox, processed, failed, photos, db) and in IA/Modelos.",
       "fr": "Lit et écrit uniquement dans son dossier (inbox, processed, failed, photos, db) et dans IA/Modelos.",
-      "it": "Legge e scrive solo nella propria cartella (inbox, processed, failed, photos, db) e in IA/Modelos."
+      "it": "Legge e scrive solo nella propria cartella (inbox, processed, failed, photos, db) e in IA/Modelos.",
+      "de": "Liest und schreibt nur in seinem eigenen Ordner (inbox, processed, failed, photos, db) und in IA/Modelos."
     }
   },
   "data": [
@@ -235,7 +259,8 @@
         "es": "Modelo de búsqueda semántica (bge-m3)",
         "en": "Semantic search model (bge-m3)",
         "fr": "Modèle de recherche sémantique (bge-m3)",
-        "it": "Modello di ricerca semantica (bge-m3)"
+        "it": "Modello di ricerca semantica (bge-m3)",
+        "de": "Modell für die semantische Suche (bge-m3)"
       },
       "urls": [
         "https://huggingface.co/gpustack/bge-m3-GGUF/resolve/main/bge-m3-Q8_0.gguf"

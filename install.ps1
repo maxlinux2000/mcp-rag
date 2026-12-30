@@ -25,26 +25,30 @@ function Info($m) { Write-Host "==> $m" -ForegroundColor Cyan }
 function Warn($m) { Write-Host "!!  $m" -ForegroundColor Yellow }
 function Die($m)  { Write-Host "xx  $m" -ForegroundColor Red; exit 1 }
 
-# Mensajes de este script (ASCII): es/en/fr/it segun KASAII_LANG; sin el, ingles. install.py usa los catalogos completos.
+# Mensajes de este script (ASCII): es/en/fr/it/de segun KASAII_LANG; sin el, ingles. install.py usa los catalogos completos.
 $lang = 'en'
-if ($env:KASAII_LANG) { $l = $env:KASAII_LANG.Substring(0, [Math]::Min(2, $env:KASAII_LANG.Length)).ToLower(); if ('es','en','fr','it' -contains $l) { $lang = $l } }
+if ($env:KASAII_LANG) { $l = $env:KASAII_LANG.Substring(0, [Math]::Min(2, $env:KASAII_LANG.Length)).ToLower(); if ('es','en','fr','it','de' -contains $l) { $lang = $l } }
 $M = @{
     nopy   = @{ es = "Falta Python >= 3.10. Instalalo desde https://www.python.org/downloads/windows/ (marca 'Add python.exe to PATH') y repite.";
                 en = "Python >= 3.10 is missing. Install it from https://www.python.org/downloads/windows/ (tick 'Add python.exe to PATH') and run this again.";
                 fr = "Python >= 3.10 est absent. Installez-le depuis https://www.python.org/downloads/windows/ (cochez 'Add python.exe to PATH') puis relancez.";
-                it = "Manca Python >= 3.10. Installalo da https://www.python.org/downloads/windows/ (spunta 'Add python.exe to PATH') e riprova." }
+                it = "Manca Python >= 3.10. Installalo da https://www.python.org/downloads/windows/ (spunta 'Add python.exe to PATH') e riprova.";
+                de = "Python >= 3.10 fehlt. Installieren Sie es von https://www.python.org/downloads/windows/ (Haken bei 'Add python.exe to PATH') und starten Sie erneut." }
     nowg   = @{ es = "winget no esta disponible: no se instalan Python, Tesseract ni llama.cpp (ver README).";
                 en = "winget is not available: Python, Tesseract and llama.cpp are not installed (see README).";
                 fr = "winget n'est pas disponible : Python, Tesseract et llama.cpp ne sont pas installes (voir README).";
-                it = "winget non e disponibile: Python, Tesseract e llama.cpp non vengono installati (vedi README)." }
+                it = "winget non e disponibile: Python, Tesseract e llama.cpp non vengono installati (vedi README).";
+                de = "winget ist nicht verfuegbar: Python, Tesseract und llama.cpp werden nicht installiert (siehe README)." }
     skipwg = @{ es = "Modo no interactivo: sin winget. Si faltan Tesseract (OCR) o llama.cpp, instalalos a mano (ver README).";
                 en = "Non-interactive mode: winget skipped. If Tesseract (OCR) or llama.cpp are missing, install them by hand (see README).";
                 fr = "Mode non interactif : winget ignore. Si Tesseract (OCR) ou llama.cpp manquent, installez-les a la main (voir README).";
-                it = "Modalita non interattiva: winget saltato. Se mancano Tesseract (OCR) o llama.cpp, installali a mano (vedi README)." }
+                it = "Modalita non interattiva: winget saltato. Se mancano Tesseract (OCR) o llama.cpp, installali a mano (vedi README).";
+                de = "Nicht interaktiver Modus: winget uebersprungen. Fehlen Tesseract (OCR) oder llama.cpp, installieren Sie sie manuell (siehe README)." }
     wgfail = @{ es = "winget no pudo instalar {0}. Instalalo a mano (ver README).";
                 en = "winget could not install {0}. Install it by hand (see README).";
                 fr = "winget n'a pas pu installer {0}. Installez-le a la main (voir README).";
-                it = "winget non e riuscito a installare {0}. Installalo a mano (vedi README)." }
+                it = "winget non e riuscito a installare {0}. Installalo a mano (vedi README).";
+                de = "winget konnte {0} nicht installieren. Installieren Sie es manuell (siehe README)." }
 }
 function Msg($k, $a) { $t = $M[$k][$lang]; if ($a) { $t = $t -f $a }; return $t }
 

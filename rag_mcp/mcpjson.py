@@ -131,12 +131,13 @@ def port_of_url(url: str) -> int | None:
 _DEFAULTS = {                                   # mismo orden que el resto de servidores (url y auth van al final)
     "schema": 1,
     "name": "rag",
-    "display_name": {"es": "DOC", "en": "DOC", "fr": "DOC", "it": "DOC"},
+    "display_name": {"es": "DOC", "en": "DOC", "fr": "DOC", "it": "DOC", "de": "DOC"},
     "description": {                                # KASAII acepta texto o una tabla por idioma (es, en, fr, it)
         "es": "Biblioteca documental local: búsqueda híbrida (palabras clave + semántica) sobre PDF, TXT y MD",
         "en": "Local document library: hybrid search (keywords + semantic) over PDF, TXT and MD files",
         "fr": "Bibliothèque documentaire locale : recherche hybride (mots-clés + sémantique) sur des PDF, TXT et MD",
         "it": "Biblioteca documentale locale: ricerca ibrida (parole chiave + semantica) su PDF, TXT e MD",
+        "de": "Lokale Dokumentenbibliothek: hybride Suche (Stichwörter + semantisch) in PDF-, TXT- und MD-Dateien",
     },
     "icon": "📚",
     "enabled": True,
@@ -187,6 +188,11 @@ def sync(path: Path, default_port: int = DEFAULT_PORT, schema=None, transport: s
             "es": "DOC · Mis documentos para la IA", "en": "DOC · My documents for the AI",
             "fr": "DOC · Mes documents pour l\u2019IA", "it": "DOC · I miei documenti per l\u2019IA"}):
         cfg["display_name"] = defaults["display_name"]
+    # versiones sin alemán: si las tablas son exactamente las de antes (sin tocar), se amplían con el idioma nuevo
+    for key in ("display_name", "description"):
+        cur, dflt = cfg.get(key), defaults[key]
+        if isinstance(cur, dict) and "de" not in cur and cur == {k: v for k, v in dflt.items() if k != "de"}:
+            cfg[key] = dflt
     if not (isinstance(cfg["path"], str) and cfg["path"].startswith("/")):
         cfg["path"] = "/mcp"
     port = cfg["port"]

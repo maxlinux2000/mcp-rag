@@ -73,6 +73,7 @@ class Config:
     chunk_chars: int
     chunk_max_chars: int
     chunk_min_chars: int
+    min_confidence: str       # corte por defecto de search_knowledge: low | medium | high
     ocr: bool
     ocr_langs: str
     ocr_engine: str           # auto | tesseract | rapidocr
@@ -154,6 +155,7 @@ def load_config() -> Config:
         chunk_chars=int(e("RAG_CHUNK_CHARS", "1100")),
         chunk_max_chars=int(e("RAG_CHUNK_MAX_CHARS", "1800")),
         chunk_min_chars=int(e("RAG_CHUNK_MIN_CHARS", "250")),
+        min_confidence=e("RAG_MIN_CONFIDENCE", "medium").strip().lower(),
         ocr=e("RAG_OCR", "1").lower() not in ("0", "false", "no", "off"),
         ocr_langs=e("RAG_OCR_LANGS", "spa+cat+eng"),
         ocr_engine=e("RAG_OCR_ENGINE", "auto").strip().lower(),

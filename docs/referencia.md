@@ -93,7 +93,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Target <carpeta> -NoServic
 - **Instalación ligera**: no descarga modelos. Si falta el motor `llama-server` o el modelo de embeddings (~0,6 GB; el
   reranker, ~0,6 GB más, solo con GPU), el servidor escribe `setup_url` en `mcp.json` y la web ofrece una «Configuración
   inicial» con el botón de descarga y su progreso (ver «Motor y modelos»). Al terminar, quita `setup_url` solo.
-- Versiones: etiqueta de git `v0.18.2` = `version` de `kasaii.json` = `pyproject.toml`.
+- Versiones: etiqueta de git `v0.20.0` = `version` de `kasaii.json` = `pyproject.toml`.
 
 ## macOS y Windows
 
@@ -486,3 +486,18 @@ Cabecera con `page_url` (solo `http://127.0.0.1:` o `http://localhost:`): `open_
 ## Carpetas en la lista de procesados (0.18.2)
 
 Los documentos cuyo nombre empieza igual hasta « - » (p. ej. `cb27.com - Página (123).md`) se agrupan en una «carpeta» plegada con su recuento, páginas y fragmentos. La casilla de la carpeta (tri-estado) marca o desmarca todos sus documentos; con la flecha ▸/▾ se despliegan. Una carpeta necesita al menos 2 documentos. «Re-procesar seleccionados» y «Borrar seleccionados» actúan sobre todos los marcados (también los plegados). El estado abierto/cerrado y la selección se conservan al refrescar.
+
+## Corte de confianza en search_knowledge (0.19)
+
+`search_knowledge` acepta `min_confidence`: `low` | `medium` (alias `mid`) | `high`. Por defecto `medium` (`RAG_MIN_CONFIDENCE` en `config.env`). Cada pasaje se puntúa con las mismas señales que la confianza global (términos, similitud semántica y, si hay reranker, su relevancia) y los que no llegan al nivel pedido **se descartan antes del recorte a `top_k`**, así que `top_k` se llena solo con lo que pasa. Reglas: `low` < la mitad de las señales; `medium` = al menos la mitad; `high` = todas, con un mínimo de dos señales.
+
+- Sin embeddings ni reranker solo hay la señal de términos: `medium` sigue funcionando (descarta lo que solo contiene alguno de los términos) y `high` nunca se alcanza.
+- La respuesta incluye `min_confidence` y, si se ha descartado algo, `discarded`. Si no queda nada, el `warning` explica que se repita con `min_confidence='low'` y no da el «no consta» habitual.
+- La interfaz web, la CLI y `rag-mcp eval` no filtran (`low`).
+- Limitación: un pasaje correcto que no repite las palabras de la consulta (p. ej. la sección «Usos» de una ficha) puede quedar en `medium` o `low`; por eso `high` solo conviene en preguntas de precisión.
+
+## Alemán y «usar como fuente» (0.20)
+
+- **Alemán (`de`)**: el catálogo `locales/de.json` (315 claves, comprobado por `scripts/check_i18n.py`) cubre la interfaz web, el CLI y los mensajes del instalador; `kasaii.json` y `mcp.json` llevan también `de`, y hay `README.de.md`. `install.ps1` usa su propia tabla ASCII (es/en/fr/it/de). El resto de idiomas (sueco, portugués…) sigue cayendo a inglés. Lo que lee el modelo (herramientas MCP) sigue en inglés.
+- **«usar como fuente»**: en cada resultado de la búsqueda (solo dentro de KASAII) un botón envía al chat una instrucción corta, p. ej. `Usa «Botiquín.pdf» (doc_id …), página 77: llama a get_document_sections(document="…", page=77) y responde solo con lo que diga ese texto.` Para los `.md`/`.txt` y las transcripciones usa `chunk_id=…, around=2`. La instrucción sale en el idioma de la interfaz; el botón «Añadir al chat» (texto completo del fragmento) sigue disponible.
+- Los `mcp.json` ya existentes con las tablas por defecto sin alemán se amplían solos con `de`; si el usuario las modificó, se respetan.

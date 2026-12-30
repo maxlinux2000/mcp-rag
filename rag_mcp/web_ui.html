@@ -114,7 +114,7 @@ hr.sep{border:0;border-top:2px solid var(--line);margin:.4rem 0}
 <script>
 /* ---- idioma (es, en, fr, it): ?lang= > idioma del servidor (KASAII_LANG o el del sistema) > inglés ---- */
 const I18N = /*I18N*/{};
-const SUPPORTED = ["es", "en", "fr", "it"];
+const SUPPORTED = ["es", "en", "fr", "it", "de"];
 const normLang = (l) => { l = String(l || "").toLowerCase().slice(0, 2); return SUPPORTED.includes(l) ? l : null; };
 let LANG = normLang(new URLSearchParams(location.search).get("lang")) || normLang("__LANG__") || "en";
 function t(key, p) {
@@ -624,12 +624,19 @@ pdrop.addEventListener("drop", (e) => [...e.dataTransfer.files].forEach((f) => u
 /* ------------------------------ búsqueda ------------------------------ */
 let lastQuery = "";
 const EMBEDDED = window.parent !== window;     // dentro del iframe de KASAII
-function addToChat(h, btn) {
+function toChat(cite, text, btn, label) {
   let target = "*";
   try { const o = new URL(document.referrer).origin; if (/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|$)/.test(o)) target = o; } catch (_) {}
-  const cite = `[DOC] ${h.filename} · ${h.where}`.slice(0, 300);
-  window.parent.postMessage({ type: "kasaii:add-to-chat", cite, text: (h.text || h.preview || "").slice(0, 20000) }, target);
-  btn.textContent = t("chat.added"); setTimeout(() => { btn.textContent = t("chat.add"); }, 1500);
+  window.parent.postMessage({ type: "kasaii:add-to-chat", cite: cite.slice(0, 300), text: text.slice(0, 20000) }, target);
+  btn.textContent = t("chat.added"); setTimeout(() => { btn.textContent = label; }, 1500);
+}
+function addToChat(h, btn) { toChat(`[DOC] ${h.filename} · ${h.where}`, h.text || h.preview || "", btn, t("chat.add")); }
+/* «usar como fuente»: una instrucción corta para que el modelo lea justo este documento y esta página/pasaje */
+function useSource(h, btn) {
+  const msg = h.kind === "pdf" && h.page
+    ? t("src.msg.page", { file: h.filename, doc: h.doc_id, page: h.page })
+    : t("src.msg.chunk", { file: h.filename, doc: h.doc_id, where: h.where, chunk: h.chunk_id });
+  toChat(`[DOC] ${h.filename} · ${h.where}`, msg, btn, t("src.use"));
 }
 function openHit(h) { if (h.open_url) window.open(h.open_url, "_blank", "noopener"); else toast(t("hit.gone")); }
 $("sform").addEventListener("submit", async (ev) => {
@@ -652,9 +659,13 @@ $("sform").addEventListener("submit", async (ev) => {
           el("span", {}, t("hit.open")),
           h.view_url && h.view_url !== h.open_url ? el("a", { href: h.view_url, target: "_blank", rel: "noopener", class: "mut", title: t("hit.viewdoc.tip"),
             onclick: (e) => e.stopPropagation(), ondblclick: (e) => e.stopPropagation() }, t("hit.viewdoc")) : null,
-          EMBEDDED ? el("button", { class: "addchat", style: "margin-left:auto", title: t("chat.tip"),
-            onclick: (e) => { e.stopPropagation(); addToChat(h, e.currentTarget); },
-            ondblclick: (e) => e.stopPropagation() }, t("chat.add")) : null));
+          EMBEDDED ? el("span", { style: "margin-left:auto;display:flex;gap:.4rem" },
+            el("button", { class: "addchat", title: t("src.tip"),
+              onclick: (e) => { e.stopPropagation(); useSource(h, e.currentTarget); },
+              ondblclick: (e) => e.stopPropagation() }, t("src.use")),
+            el("button", { class: "addchat", title: t("chat.tip"),
+              onclick: (e) => { e.stopPropagation(); addToChat(h, e.currentTarget); },
+              ondblclick: (e) => e.stopPropagation() }, t("chat.add"))) : null));
       return box;
     }) : [el("div", { class: "empty" }, t("search.none"))]));
   } catch (e) { $("hits").replaceChildren(el("div", { class: "err" }, t("search.error", { e: e.message }))); }

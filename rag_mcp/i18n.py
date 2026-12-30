@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 maxlinux2000
-"""Idiomas: español, inglés, francés e italiano (los de KASAII). Solo biblioteca estándar.
+"""Idiomas: español, inglés, francés, italiano y alemán (los de KASAII). Solo biblioteca estándar.
 
 Textos en `locales/<idioma>.json` (clave plana -> texto con marcadores `{nombre}`). El idioma activo sale de, por orden:
   1. la petición: cabecera `X-Kasaii-Lang` o, si no, `Accept-Language` (el primer idioma admitido),
   2. `KASAII_LANG` (lo pone KASAII al arrancar el servidor y al instalar), luego `RAG_LANG`,
   3. el idioma del sistema (`LC_ALL`/`LC_MESSAGES`/`LANG`, o la configuración regional en Windows/macOS),
   4. inglés.
-Un idioma que no es uno de los cuatro (alemán, sueco…) se trata como inglés.
+Un idioma que no es uno de los cinco (sueco, portugués…) se trata como inglés.
 
 Uso como programa (lo usa install.sh):  python3 i18n.py [--lang es] clave [nombre=valor …]
 """
@@ -22,7 +22,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-SUPPORTED = ("es", "en", "fr", "it")
+SUPPORTED = ("es", "en", "fr", "it", "de")
 FALLBACK = "en"
 _DIR = Path(__file__).with_name("locales")
 _request_lang: contextvars.ContextVar[str | None] = contextvars.ContextVar("rag_request_lang", default=None)
@@ -45,7 +45,7 @@ def norm(tag: str | None) -> str | None:
     if not tag:
         return None
     t = str(tag).strip().lower()
-    names = {"spanish": "es", "english": "en", "french": "fr", "italian": "it"}
+    names = {"spanish": "es", "english": "en", "french": "fr", "italian": "it", "german": "de"}
     head = re.split(r"[-_.@;, ]", t, maxsplit=1)[0]
     head = names.get(head, head)
     return head if head in SUPPORTED else None

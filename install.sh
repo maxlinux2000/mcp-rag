@@ -95,9 +95,9 @@ info() { printf '%s==>%s %s\n' "$C_B" "$C_R" "$*"; }
 warn() { printf '%s!!%s  %s\n' "$C_Y" "$C_R2" "$*" >&2; }
 die()  { printf '%sxx%s  %s\n' "$C_X" "$C_R2" "$*" >&2; exit 1; }
 
-# Mensajes en el idioma de KASAII (KASAII_LANG: es, en, fr, it); sin él, inglés. Textos en rag_mcp/locales/.
+# Mensajes en el idioma de KASAII (KASAII_LANG: es, en, fr, it, de); sin él, inglés. Textos en rag_mcp/locales/.
 KLANG="$(printf '%s' "${KASAII_LANG:-en}" | cut -c1-2 | tr 'A-Z' 'a-z')"
-case "$KLANG" in es|en|fr|it) ;; *) KLANG=en ;; esac
+case "$KLANG" in es|en|fr|it|de) ;; *) KLANG=en ;; esac
 PY_I18N="${KASAII_PYTHON:-python3}"; [[ -x "$PY_I18N" ]] || PY_I18N=python3
 T() { "$PY_I18N" "$SRC_DIR/rag_mcp/i18n.py" --lang "$KLANG" "$@" 2>/dev/null || echo "$1"; }
 
@@ -461,6 +461,7 @@ if [[ ! -f "$CONF_FILE" ]]; then
 # --- Búsqueda (heurísticos: ajústalos con \`rag-mcp eval\`) ---
 #RAG_MIN_SIMILARITY="0.35"   # descarta parciales/semánticos por debajo de este coseno
 #RAG_LOW_SIMILARITY="0.55"   # señal «semántica» de la confianza
+#RAG_MIN_CONFIDENCE="medium"     # corte por defecto de search_knowledge: low | medium | high (el modelo puede cambiarlo)
 #RAG_OR_WEIGHT="0.4"         # peso de «alguno de los términos» en la fusión RRF
 #RAG_RERANK_POOL="60"        # candidatos que se envían al reranker
 #RAG_RERANK_MIN="0.5"        # relevancia (sigmoide) mínima del mejor resultado para dar confianza
